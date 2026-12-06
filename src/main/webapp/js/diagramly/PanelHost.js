@@ -8,7 +8,10 @@
  * for Classic and Simple, "Panel-Ablage, Ebenen und Tags", with the Text
  * Outline of batch 15; the driver, 20 November 2026), after the model of
  * Arrange my diagram (LayoutPanel in LayoutPicker.js), and the width of the
- * right panel can be dragged and is kept (H33 of batch 19).
+ * right panel can be dragged and is kept (H33 of batch 19). Generate (the
+ * chat of ChatWindow) opens there too, as Fusion shows it in its right panel
+ * (the driver, 25 November 2026: "im simple den generate dialog mit dem
+ * panel ersetzen"; decorateSidePanelChat below).
  *
  * Theme-neutral (app.min.js): the windows of before (LayersWindow, TagsWindow
  * and TextOutlineWindow) are built as before and their whole element moves
@@ -21,11 +24,16 @@
  * show the panel as a sheet at the bottom.
  *
  * Each panel has a row in Editor.featureDefaults (layersPanel, tagsPanel,
- * textOutlinePanel; panelResize for the width), on in Simple in the web app
- * and off in Classic, Sketch, Minimal and Atlas unless the URL or the
- * configuration switches them on (Sketch and Minimal have the Format panel
- * in a window and keep the windows). Fusion has its own panels
- * (SimplePanels.js, fixed in the rows) and is not changed.
+ * textOutlinePanel, generatePanel; panelResize for the width), on in Simple
+ * in the web app and off in Classic, Sketch, Minimal and Atlas unless the URL
+ * or the configuration switches them on (Sketch and Minimal have the Format
+ * panel in a window and keep the windows). Generate is the panel in every
+ * theme on every platform (the driver, 30 November 2026: "in classic, switch
+ * to the generate panel instead of the generate dialog, so that means no
+ * theme should now use the generate dialog"), in Sketch and Minimal in the
+ * empty last column of the editor (isSidePanelColumnFree). Fusion has its own
+ * panels (SimplePanels.js, SimpleGenerate.js, fixed in the rows) and is not
+ * changed.
  */
 (function()
 {
@@ -57,6 +65,19 @@
 			getWindow: function(ui)
 			{
 				return (ui.actions != null) ? ui.actions.textOutlineWindow : null;
+			}},
+		// The chat of Generate (ChatWindow) with its help in the head and the
+		// list of its conversations as a menu (decorateSidePanelChat), in the
+		// frame of the tool panels (tool, see showSidePanel)
+		generate: {feature: 'generatePanel', title: 'generate', action: 'generate', tool: true,
+			help: 'https://www.drawio.com/doc/faq/configure-ai-options',
+			getWindow: function(ui)
+			{
+				return ui.chatWindow;
+			},
+			decorate: function(ui, wnd)
+			{
+				ui.decorateSidePanelChat(wnd);
 			}}
 	};
 
@@ -64,7 +85,7 @@
 	 * The constructors of the windows of the panels.
 	 */
 	EditorUi.sidePanelWindows = {LayersWindow: 'layers', TagsWindow: 'tags',
-		TextOutlineWindow: 'textOutline'};
+		TextOutlineWindow: 'textOutline', ChatWindow: 'generate'};
 
 	/**
 	 * Least width of the editor in which the panels are in the place of the
@@ -93,8 +114,10 @@
 	/**
 	 * Returns true if the given panel of EditorUi.sidePanels opens in the
 	 * host: its feature is on, the editor has the Format panel as its last
-	 * column (not the window of Sketch and Minimal, not the viewer) and the
-	 * theme is not Fusion, which has its own panels.
+	 * column (not the viewer) or, for a tool panel (Generate), leaves that
+	 * column empty (isSidePanelColumnFree: Sketch and Minimal, whose Format
+	 * panel is a window), and the theme is not Fusion, which has its own
+	 * panels.
 	 */
 	EditorUi.prototype.isSidePanelEnabled = function(id)
 	{
@@ -104,8 +127,110 @@
 		return cfg != null && Editor.getFeatureTheme() != 'fusion' &&
 			this.editor != null && !this.editor.isChromelessView() &&
 			this.formatContainer != null && this.container != null &&
-			this.formatContainer.parentNode == this.container &&
+			(this.formatContainer.parentNode == this.container ||
+			(cfg.tool && this.isSidePanelColumnFree())) &&
 			Editor.isFeatureEnabled(cfg.feature);
+	};
+
+	/**
+	 * Returns true if the last column of the editor is empty, as the Format
+	 * panel is a window (Sketch and Minimal, EditorUi.initMinimalTheme), so
+	 * that Generate takes that column as in Classic (the driver, 30 November
+	 * 2026: "no theme should now use the generate dialog"). With windows=0
+	 * the Format panel of Minimal is that column (formatElt) and is hidden
+	 * under the panel like the window (see hideSidePanelFormat).
+	 */
+	EditorUi.prototype.isSidePanelColumnFree = function()
+	{
+		return (Editor.currentTheme == 'sketch' || Editor.currentTheme == 'min') &&
+			this.container != null && this.diagramContainer != null &&
+			this.diagramContainer.parentNode == this.container &&
+			this.formatContainer.parentNode != this.container;
+	};
+
+	/**
+	 * Returns true if the open panel is in the free last column of Sketch and
+	 * Minimal (showSidePanel), where it takes the place of their Format window.
+	 */
+	EditorUi.prototype.isSidePanelInColumn = function()
+	{
+		return this.sidePanel != null && this.sidePanel.container != null &&
+			this.sidePanel.container.classList.contains('geSidePanelColumn');
+	};
+
+	/**
+	 * Hides the Format window of Sketch and Minimal (or their formatElt with
+	 * windows=0) under the given panel in the last column of the editor, which
+	 * it would cover, and keeps what it hid in the panel, so that
+	 * showSidePanelFormat shows it again. The Format window and the panel are
+	 * never shown together: whatever shows the window while the panel is open
+	 * (Minimal's toggle of Format, setGraphEnabled of a file opened again)
+	 * closes the panel, with one listener of the window for all panels.
+	 */
+	EditorUi.prototype.hideSidePanelFormat = function(panel)
+	{
+		if (this.formatWindow != null && this.formatWindow.window != null &&
+			!this.formatWindow.window.sidePanelListener)
+		{
+			this.formatWindow.window.sidePanelListener = true;
+
+			this.formatWindow.window.addListener(mxEvent.SHOW, mxUtils.bind(this, function()
+			{
+				if (this.isSidePanelInColumn())
+				{
+					this.hideSidePanel();
+				}
+			}));
+		}
+
+		if (this.formatWindow != null && this.formatWindow.window != null &&
+			this.formatWindow.window.isVisible())
+		{
+			panel.formatWindow = this.formatWindow.window;
+			panel.formatWindow.setVisible(false);
+		}
+		else if (this.formatElt != null && this.formatElt.parentNode == this.container &&
+			this.formatElt.style.display != 'none')
+		{
+			panel.formatElt = this.formatElt;
+			panel.formatElt.style.display = 'none';
+		}
+	};
+
+	/**
+	 * Shows the Format window or formatElt again that hideSidePanelFormat hid
+	 * under the given panel, unless it is shown already (showing it while the
+	 * panel is open closes the panel, see hideSidePanelFormat).
+	 */
+	EditorUi.prototype.showSidePanelFormat = function(panel)
+	{
+		if (panel.formatWindow != null)
+		{
+			if (this.formatWindow != null && this.formatWindow.window == panel.formatWindow &&
+				!panel.formatWindow.isVisible())
+			{
+				panel.formatWindow.setVisible(true);
+			}
+
+			panel.formatWindow = null;
+		}
+
+		if (panel.formatElt != null)
+		{
+			if (panel.formatElt.style.display == 'none')
+			{
+				panel.formatElt.style.display = '';
+
+				// Format skips its refreshes while it is hidden (immediateRefresh),
+				// so a selection changed under the panel is shown now
+				if (this.formatEltFormat != null && this.formatEltFormat.container == panel.formatElt)
+				{
+					this.formatEltFormat.refresh();
+				}
+			}
+
+			panel.formatElt = null;
+		}
 	};
 
 	/**
@@ -246,6 +371,14 @@
 
 			destroy.apply(this, arguments);
 		};
+
+		// The parts of a panel that its window does not have (Generate)
+		var cfg = EditorUi.sidePanels[id];
+
+		if (cfg.decorate != null)
+		{
+			cfg.decorate(this, wnd);
+		}
 	};
 
 	/**
@@ -286,44 +419,89 @@
 
 		var ui = this;
 		var graph = this.editor.graph;
-		var panel = {id: id, wnd: wnd, back: this.isFormatPanelVisible(),
-			formatDisplay: this.formatContainer.style.display};
+		var tool = cfg.tool && typeof EditorUi.ToolPanel === 'function';
+		var panel = {id: id, wnd: wnd, back: !tool && this.isFormatPanelVisible(),
+			formatDisplay: this.formatContainer.style.display, tool: tool};
+		var container = null;
+		var header = null;
+		var parent = null;
 
-		var container = document.createElement('div');
-		container.className = 'geSidePanel';
-		container.setAttribute('role', 'region');
-		panel.container = container;
-
-		var header = document.createElement('div');
-		header.className = 'geSidePanelHeader';
-		container.appendChild(header);
-		panel.header = header;
-
-		var title = document.createElement('div');
-		title.className = 'geSidePanelTitle';
-		title.setAttribute('role', 'heading');
-		title.setAttribute('aria-level', '2');
-		title.id = 'geSidePanelTitle' + EditorUi.sidePanelCount++;
-		container.setAttribute('aria-labelledby', title.id);
-		header.appendChild(title);
-		panel.title = title;
-
-		// Close also hides the Format panel under a panel that came from it
-		panel.closeButton = this.createSidePanelButton('geSidePanelClose', '×', function()
+		// Help of a panel with a page of help (Generate), as the help icon in
+		// the title bar of its window, not offline
+		var help = (cfg.help != null && !this.isOffline()) ? function()
 		{
-			var back = panel.back;
-			ui.hideSidePanel(true);
+			ui.openLink(cfg.help);
+		} : null;
 
-			if (back)
+		if (tool)
+		{
+			// The frame of Arrange my diagram (EditorUi.ToolPanel in
+			// LayoutPicker.js; the driver, 25 November 2026: "ich finde das von
+			// Anordnen am besten, bitte überall verwenden"): the card with its
+			// head, Close and Escape show the Format panel again as it was (no
+			// Back), and phones keep the sheet (geSidePanelSheet), whose card
+			// is flat (grapheditor.css)
+			var frame = new EditorUi.ToolPanel(this, {className: 'geSidePanel', help: help,
+				close: function()
+				{
+					ui.hideSidePanel(true);
+				}});
+
+			container = frame.container;
+			header = frame.header;
+			parent = frame.card;
+			panel.frame = frame;
+			panel.title = frame.title;
+			panel.helpButton = frame.helpButton;
+			panel.closeButton = frame.closeButton;
+		}
+		else
+		{
+			container = document.createElement('div');
+			container.className = 'geSidePanel';
+			container.setAttribute('role', 'region');
+			parent = container;
+
+			header = document.createElement('div');
+			header.className = 'geSidePanelHeader';
+			container.appendChild(header);
+
+			var title = document.createElement('div');
+			title.className = 'geSidePanelTitle';
+			title.setAttribute('role', 'heading');
+			title.setAttribute('aria-level', '2');
+			title.id = 'geSidePanelTitle' + EditorUi.sidePanelCount++;
+			container.setAttribute('aria-labelledby', title.id);
+			header.appendChild(title);
+			panel.title = title;
+
+			if (help != null)
 			{
-				ui.toggleFormatPanel(false);
+				panel.helpButton = this.createSidePanelButton('geSidePanelHelp', '?', help);
+				header.appendChild(panel.helpButton);
 			}
-		});
-		header.appendChild(panel.closeButton);
+
+			// Close also hides the Format panel under a panel that came from it
+			panel.closeButton = this.createSidePanelButton('geSidePanelClose', '×', function()
+			{
+				var back = panel.back;
+				ui.hideSidePanel(true);
+
+				if (back)
+				{
+					ui.toggleFormatPanel(false);
+				}
+			});
+			header.appendChild(panel.closeButton);
+		}
+
+		container.setAttribute('data-panel', id);
+		panel.container = container;
+		panel.header = header;
 
 		var body = document.createElement('div');
 		body.className = 'geSidePanelBody';
-		container.appendChild(body);
+		parent.appendChild(body);
 		panel.body = body;
 
 		if (cfg.isEmpty != null)
@@ -395,7 +573,20 @@
 		body.appendChild(win.div);
 		win.div.style.display = '';
 		this.formatContainer.style.display = 'none';
-		this.container.insertBefore(container, this.formatContainer.nextSibling);
+
+		// After the Format panel, or in the empty last column of Sketch and
+		// Minimal, whose Format window it hides (isSidePanelColumnFree)
+		if (this.formatContainer.parentNode == this.container)
+		{
+			this.container.insertBefore(container, this.formatContainer.nextSibling);
+		}
+		else
+		{
+			container.classList.add('geSidePanelColumn');
+			this.hideSidePanelFormat(panel);
+			this.container.appendChild(container);
+		}
+
 		this.updateSidePanelSheet();
 		graph.sizeDidChange();
 
@@ -438,6 +629,285 @@
 	};
 
 	/**
+	 * Gives the chat of Generate (ChatWindow) the parts of a panel, as Fusion
+	 * does in its right panel (decorateSimpleChatWindow in SimpleGenerate.js),
+	 * in the look of Simple: the list of conversations at the left of the
+	 * window (150 px of the 240 px of the panel) is a menu in a bar above the
+	 * conversation (the conversations with a checkmark on the current one, New
+	 * Chat and Delete...) with New Chat at the end of the bar, a conversation
+	 * without content shows a hint, and the composer of the window (Attach,
+	 * Paste of the clipboard backend, the backend, Dictate, the counter of the
+	 * free model and Send) stays at the bottom. The window keeps its logic: the
+	 * parts call the functions of ChatWindow.controls. Titles of conversations
+	 * are the words of the user and are only written as text.
+	 */
+	EditorUi.prototype.decorateSidePanelChat = function(wnd)
+	{
+		var ui = this;
+		var c = wnd.controls;
+
+		if (c == null || c.root == null || c.root.classList.contains('geChatPanel'))
+		{
+			return;
+		}
+
+		var root = c.root;
+		root.classList.add('geChatPanel');
+
+		// The list of the window is the menu of the bar, the padding of the
+		// conversation is in the CSS
+		c.conversationBar.style.display = 'none';
+		c.main.style.padding = '';
+
+		// The window sets these once; the panel sets them in its CSS, closer to
+		// the Generate panel of Fusion (the driver, 25 November 2026: "beim
+		// simple generate panel mehr style von fusion reinbringen"): the
+		// composer with a border that shows the focus, the text and the
+		// conversation in the size of the panel and a quiet backend
+		var clear = function(elt, keys)
+		{
+			if (elt != null)
+			{
+				for (var i = 0; i < keys.length; i++)
+				{
+					elt.style[keys[i]] = '';
+				}
+			}
+		};
+
+		clear(c.history, ['fontSize']);
+		clear(c.composer, ['borderRadius', 'backgroundColor', 'padding', 'marginTop']);
+		clear(c.input, ['fontSize', 'padding']);
+		clear(c.backendSelect, ['borderColor', 'background', 'fontSize', 'opacity', 'padding']);
+		clear(c.sendButton, ['opacity', 'height']);
+
+		// Send is the one primary action of the composer, as in Fusion: the
+		// image of the window in a button of the accent color, which the
+		// keyboard reaches (Enter and Space click the image)
+		var send = document.createElement('span');
+		send.className = 'geChatPanelSend';
+		send.setAttribute('role', 'button');
+		send.setAttribute('tabindex', '0');
+		c.sendButton.parentNode.insertBefore(send, c.sendButton);
+		send.appendChild(c.sendButton);
+		c.sendButton.setAttribute('alt', '');
+
+		mxEvent.addListener(send, 'click', function(evt)
+		{
+			if (evt.target == send)
+			{
+				c.sendButton.click();
+			}
+		});
+
+		mxEvent.addListener(send, 'keydown', function(evt)
+		{
+			if (evt.key == 'Enter' || evt.key == ' ')
+			{
+				c.sendButton.click();
+				mxEvent.consume(evt);
+			}
+		});
+
+		wnd.focus = function()
+		{
+			c.input.focus();
+		};
+
+		var bar = document.createElement('div');
+		bar.className = 'geChatPanelBar';
+
+		var titleBtn = document.createElement('button');
+		titleBtn.setAttribute('type', 'button');
+		titleBtn.setAttribute('aria-haspopup', 'menu');
+		titleBtn.className = 'geChatPanelTitle';
+		var titleText = document.createElement('span');
+		titleText.className = 'geChatPanelTitleText';
+		titleBtn.appendChild(titleText);
+		var chevron = document.createElement('span');
+		chevron.className = 'geChatPanelChevron';
+		titleBtn.appendChild(chevron);
+		bar.appendChild(titleBtn);
+
+		// Only an empty conversation is a new chat: one with content but no
+		// title (a paste of the clipboard backend or an attachment sent alone)
+		// shows the hint of the list of the window, Describe your diagram
+		var getTitle = function(entry)
+		{
+			return (entry.title != null) ? entry.title : ((entry.empty) ?
+				mxResources.get('newChat') : mxResources.get('describeYourDiagram'));
+		};
+
+		mxEvent.addListener(titleBtn, 'click', function(evt)
+		{
+			var offset = mxUtils.getOffset(titleBtn);
+
+			ui.showPopupMenu(function(menu, parent)
+			{
+				var list = c.getConversations();
+				var current = null;
+
+				for (var i = 0; i < list.length; i++)
+				{
+					(function(entry)
+					{
+						var item = menu.addItem(getTitle(entry), null, function()
+						{
+							c.selectConversation(entry.conversation);
+						}, parent);
+
+						if (entry.current)
+						{
+							current = entry;
+							menu.addCheckmark(item, Editor.checkmarkImage);
+						}
+					})(list[i]);
+				}
+
+				menu.addSeparator(parent);
+
+				menu.addItem(mxResources.get('newChat'), null, function()
+				{
+					c.newConversation();
+				}, parent);
+
+				// Asks first, as the delete of the list of the window
+				menu.addItem(mxResources.get('delete') + '...', null, function()
+				{
+					var conv = c.getCurrentConversation();
+
+					ui.confirm(mxResources.get('areYouSure'), function()
+					{
+						c.removeConversation(conv);
+					});
+				}, parent, null, current != null && !current.empty);
+			}, offset.x, offset.y + titleBtn.offsetHeight + 2, evt);
+
+			mxEvent.consume(evt);
+		});
+
+		var spacer = document.createElement('div');
+		spacer.className = 'geChatPanelSpacer';
+		bar.appendChild(spacer);
+
+		var newBtn = this.createSidePanelButton('geChatPanelNew', '+', function()
+		{
+			c.newConversation();
+		});
+
+		bar.appendChild(newBtn);
+		c.main.insertBefore(bar, c.main.firstChild);
+
+		// The hint of a conversation without content in the free height, with
+		// the sparkle of Generate above it, as the empty state of Fusion
+		var empty = document.createElement('div');
+		empty.className = 'geChatPanelEmpty';
+		var emptyIcon = document.createElement('div');
+		emptyIcon.className = 'geChatPanelEmptyIcon';
+		var sparkle = document.createElement('img');
+		sparkle.className = 'geAdaptiveAsset';
+		sparkle.setAttribute('src', Editor.thinSparklesImage);
+		sparkle.setAttribute('alt', '');
+		emptyIcon.appendChild(sparkle);
+		empty.appendChild(emptyIcon);
+		var emptyTitle = document.createElement('div');
+		emptyTitle.className = 'geChatPanelEmptyTitle';
+		empty.appendChild(emptyTitle);
+		var emptyHint = document.createElement('div');
+		empty.appendChild(emptyHint);
+		c.main.insertBefore(empty, c.history);
+
+		// Follows the conversations, their content and the language
+		var update = function()
+		{
+			var current = c.getCurrentConversation();
+			var entry = {title: (current != null) ? current.title : null, empty: c.isEmpty()};
+			var title = getTitle(entry);
+			titleText.textContent = title;
+			titleText.classList.toggle('geChatPanelUntitled', entry.title == null && !entry.empty);
+			titleBtn.setAttribute('title', title);
+			newBtn.setAttribute('title', mxResources.get('newChat'));
+			newBtn.setAttribute('aria-label', mxResources.get('newChat'));
+			send.setAttribute('title', mxResources.get('sendMessage'));
+			send.setAttribute('aria-label', mxResources.get('sendMessage'));
+			emptyTitle.textContent = mxResources.get('describeYourDiagram');
+			emptyHint.textContent = mxResources.get('generateEmptyHint');
+			root.classList.toggle('geChatPanelIsEmpty', entry.empty);
+		};
+
+		var onChange = c.onChange;
+
+		c.onChange = function()
+		{
+			if (onChange != null)
+			{
+				onChange.apply(this, arguments);
+			}
+
+			update();
+		};
+
+		// The texts of a language that changed while the panel was closed
+		wnd.window.addListener(mxEvent.SHOW, update);
+		wnd.updateSidePanelTexts = update;
+		update();
+
+		// The height of the conversation that can not shrink in a low sheet:
+		// the padding, the bar and the composer (the hint and the history
+		// give their height first, see updateSidePanelMinHeight)
+		wnd.getSidePanelMinHeight = function()
+		{
+			var outer = function(elt)
+			{
+				var style = window.getComputedStyle(elt);
+
+				return elt.offsetHeight + (parseFloat(style.marginTop) || 0) +
+					(parseFloat(style.marginBottom) || 0);
+			};
+
+			var style = window.getComputedStyle(c.main);
+
+			return (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0) +
+				outer(bar) + outer(c.composer);
+		};
+
+		// The composer grows with its text and attachments, and the grabber
+		// of the sheet takes height from the window. The sheet changes in the
+		// next frame: a change of the height of the observed window in the
+		// callback would end the loop of the observer with an error
+		if (typeof ResizeObserver !== 'undefined')
+		{
+			var pending = false;
+
+			var observer = new ResizeObserver(function()
+			{
+				if (!pending)
+				{
+					pending = true;
+
+					window.requestAnimationFrame(function()
+					{
+						pending = false;
+
+						if (ui.sidePanel != null && ui.sidePanel.wnd == wnd)
+						{
+							ui.updateSidePanelMinHeight();
+						}
+					});
+				}
+			});
+
+			observer.observe(root);
+			observer.observe(c.composer);
+
+			wnd.window.addListener(mxEvent.DESTROY, function()
+			{
+				observer.disconnect();
+			});
+		}
+	};
+
+	/**
 	 * Updates the texts of the open panel: the title with the shortcut of its
 	 * action in the tooltip (H19), Back and Close with Escape, the note of an
 	 * empty panel (eg. in a new language, see rebuildPanels).
@@ -470,9 +940,20 @@
 				panel.closeButton.setAttribute('title', mxResources.get('close') + esc);
 			}
 
+			if (panel.helpButton != null)
+			{
+				panel.helpButton.setAttribute('aria-label', mxResources.get('help'));
+				panel.helpButton.setAttribute('title', mxResources.get('help'));
+			}
+
 			if (panel.empty != null)
 			{
 				panel.empty.textContent = mxResources.get(cfg.empty);
+			}
+
+			if (panel.wnd != null && typeof panel.wnd.updateSidePanelTexts === 'function')
+			{
+				panel.wnd.updateSidePanelTexts();
 			}
 		}
 	};
@@ -530,7 +1011,9 @@
 	};
 
 	/**
-	 * Makes the open panel a sheet at the bottom in narrow editors (phones).
+	 * Makes the open panel a sheet at the bottom in narrow editors (phones),
+	 * and so the tool panel (Arrange my diagram and Style my diagram of
+	 * Simple, see ToolPanel.updateSheet in LayoutPicker.js).
 	 */
 	EditorUi.prototype.updateSidePanelSheet = function()
 	{
@@ -542,6 +1025,58 @@
 			{
 				this.sidePanel.container.classList.toggle('geSidePanelSheet', sheet);
 				this.editor.graph.sizeDidChange();
+			}
+
+			this.updateSidePanelMinHeight();
+		}
+
+		if (this.toolPanel != null)
+		{
+			this.toolPanel.updateSheet();
+		}
+
+		// The height of a sheet follows the editor, and the toast above it
+		// follows the sheet (UndoToast.place; Codex's review of #1723: a lower
+		// editor left the toast above it), also a sheet that opens (Claude's
+		// review of #1723: without the grabber it covered the toast)
+		if (typeof this.placeUndoToast === 'function')
+		{
+			this.placeUndoToast();
+		}
+	};
+
+	/**
+	 * Gives the sheet of the open panel the height that the parts of its
+	 * window need, which can not shrink (--ge-sheet-min, used by the sheet of
+	 * Generate in grapheditor.css): the head and the grabber of the sheet and
+	 * the height that the window returns from getSidePanelMinHeight (the bar
+	 * and the composer of the chat, decorateSidePanelChat). The heights of the
+	 * head and the grabber do not depend on the height of the sheet, so the
+	 * value is the same after the sheet took it.
+	 */
+	EditorUi.prototype.updateSidePanelMinHeight = function()
+	{
+		var panel = this.sidePanel;
+
+		if (panel != null)
+		{
+			var container = panel.container;
+			var min = (container.classList.contains('geSidePanelSheet') && panel.wnd != null &&
+				typeof panel.wnd.getSidePanelMinHeight === 'function') ?
+				panel.wnd.getSidePanelMinHeight() : 0;
+
+			if (min > 0)
+			{
+				var value = Math.ceil(container.offsetHeight - panel.body.offsetHeight + min) + 'px';
+
+				if (container.style.getPropertyValue('--ge-sheet-min') != value)
+				{
+					container.style.setProperty('--ge-sheet-min', value);
+				}
+			}
+			else if (container.style.getPropertyValue('--ge-sheet-min') != '')
+			{
+				container.style.removeProperty('--ge-sheet-min');
 			}
 		}
 	};
@@ -593,8 +1128,17 @@
 			}
 
 			this.formatContainer.style.display = panel.formatDisplay || '';
+			this.showSidePanelFormat(panel);
 			graph.sizeDidChange();
 			this.updatePanelResizer();
+
+			// The undo toast above the sheet of the panel goes back to the
+			// bottom of the canvas (UndoToast.place; Claude's review of #1723:
+			// it stayed high on the canvas)
+			if (typeof this.placeUndoToast === 'function')
+			{
+				this.placeUndoToast();
+			}
 
 			// The hidden Format panel skipped the changes of the selection (see
 			// Format.immediateRefresh), so its controls would change the cells
@@ -691,14 +1235,21 @@
 		{
 			if (this.sidePanelWindowResize && visible != null)
 			{
-				this.sidePanel.back = visible && this.format != null;
+				// A tool panel has no Back (showSidePanel)
+				this.sidePanel.back = !this.sidePanel.tool && visible && this.format != null;
 				this.updateSidePanelBack();
 			}
 			else
 			{
+				// In the free column of Sketch and Minimal the panel is in the
+				// place of their Format window: the toggle closes the panel
+				// (which shows the window again if it hid it) and shows the
+				// window if it was closed before (formatWidth is the column of
+				// the other themes, not this window)
+				var column = this.isSidePanelInColumn();
 				this.hideSidePanel();
 
-				if (visible == null && this.formatWidth > 0)
+				if (visible == null && (column ? this.isFormatPanelVisible() : this.formatWidth > 0))
 				{
 					return;
 				}
@@ -962,8 +1513,8 @@
 	/**
 	 * Adds, shows or removes the divider on the left of the right panel that
 	 * drags its width: shown with the Format panel and the panels of the host
-	 * (not with Arrange my diagram, which has its own width, and not on
-	 * phones, where the panels are a sheet).
+	 * (not with Arrange my diagram and the other tool panels, which have
+	 * their own width, and not on phones, where the panels are a sheet).
 	 */
 	EditorUi.prototype.updatePanelResizer = function()
 	{
@@ -990,7 +1541,7 @@
 			this.panelResizer.setAttribute('title', mxResources.get('panelWidth'));
 			this.setPanelWidth(this.getPanelWidth());
 
-			var visible = (this.sidePanel != null) ? !this.isSidePanelSheet() :
+			var visible = (this.sidePanel != null) ? !this.isSidePanelSheet() && !this.sidePanel.tool :
 				(this.layoutPanel == null && this.format != null && this.formatWidth > 0 &&
 				this.formatContainer.style.display != 'none' && !this.isSidePanelSheet());
 			this.panelResizer.style.display = (visible) ? '' : 'none';

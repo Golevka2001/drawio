@@ -68,7 +68,7 @@
 		{
 			return 'swimlane;html=1;startSize=20;horizontal=' +
 				((sideTitle) ? '0' : '1') + ';resizable=0;fontSize=12;' +
-				'transparentBounds=1;groupPadding=20;' + extra;
+				'transparentBounds=1;groupPadding=20;swimlaneCorners=1;' + extra;
 		};
 
 		// The optional vertex and edge styles are the styles of the seed cells
@@ -637,7 +637,9 @@
 	 * where the theme offers it (the switch tidy, see TidyActions.js), and a
 	 * separator after them (driver, 16 November 2026: "auf die ersten zwei
 	 * Plätze im Layout-Menü [...] mit einem Section-Trenner"). Fusion has its
-	 * own items in … › Arrange (SimpleMenus.js) and does not call it.
+	 * own items in … › Arrange (SimpleMenus.js) and does not call it. Returns
+	 * the number of items that it added (the Layout menu of the top bar of
+	 * Simple has them above Layout ▸, see the menu simpleLayout).
 	 */
 	Menus.prototype.addLayoutStartItems = function(menu, parent)
 	{
@@ -661,6 +663,8 @@
 		{
 			menu.addSeparator(parent);
 		}
+
+		return items;
 	};
 
 	/**
@@ -881,7 +885,9 @@
 					editorUi.showSplash();
 				}
 			});
-			
+
+			// The Browser template can be resized (TemplateBrowser.js)
+			editorUi.addNewDialogResize(dlg);
 			dlg.init();
 		};
 
@@ -1167,8 +1173,10 @@
 		{
 			var freehandAction = editorUi.actions.put('insertFreehand', new Action('freehand', function()
 			{
-				// Drawing and the Hand tool are one tool at a time
-				if (editorUi.isPanMode())
+				// Drawing and the Hand tool of Simple are one tool at a time. The
+				// Hand of Fusion stays: it is Read-only (EditorUi.isHandReadOnly),
+				// where Draw draws nothing
+				if (editorUi.isPanMode() && !editorUi.isHandReadOnly())
 				{
 					editorUi.setPanMode(false);
 				}
@@ -1258,6 +1266,10 @@
 			var compressed = editorUi.addCheckbox(section, mxResources.get('compressed'),
 				Editor.defaultCompressed, null, null, null, null, null, true);
 
+			// The explanation of its info button in the Export dialog (see
+			// addOptionInfos in PreviewDialog.js), also for JSON
+			compressed.setAttribute('data-info', 'compressedInfo');
+
 			div.appendChild(section);
 
 			mxEvent.addListener(selection, 'change', function()
@@ -1287,7 +1299,8 @@
 			{
 				editorUi.showPublishLinkDialog(mxResources.get('url'), null, null, null, null, null, null, null,
 					function(linkTarget, linkColor, currentPage, lightbox, editLink, layers, width, height,
-						tags, link, transparent, darkMode, allPages, useTagSettings, linkIcons, tooltipIcons)
+						tags, link, transparent, darkMode, allPages, useTagSettings, linkIcons, tooltipIcons,
+						viewerUi)
 					{
 						var params = [];
 
@@ -1300,10 +1313,10 @@
 
 						var dlg = new EmbedDialog(editorUi, editorUi.createLink(linkTarget, linkColor,
 							allPages, lightbox, editLink, layers, null, true, params, null,
-							currentPage, null, darkMode, linkIcons, tooltipIcons));
+							currentPage, null, darkMode, linkIcons, tooltipIcons, viewerUi));
 						editorUi.showDialog(dlg.container, 450, 270, true, true, null, false, null, new mxRectangle(0, 0, 400, 250));
 						dlg.init();
-					}, null, true, true);
+					}, null, true, true, true);
 			}));
 		}
 		
@@ -1329,6 +1342,7 @@
 				false, null, null, null, null, null, true);
 			var compressed = editorUi.addCheckbox(section, mxResources.get('compressed'),
 				Editor.defaultCompressed, true, null, null, null, null, true);
+			compressed.setAttribute('data-info', 'compressedInfo');
 
 			div.appendChild(section);
 
@@ -1821,37 +1835,59 @@
 		
 		editorUi.actions.put('exportSvg', new Action('formatSvg' + '...', function()
 		{
+			// Exports with the values of the dialog. The size estimate of the
+			// dialog passes a saveFn that gets the SVG, an errorFn, which
+			// export without the spinner, and the function that says when the
+			// estimate is no longer wanted (see EditorUi.installSvgSizeEstimate),
+			// after Tags and Layers, the last argument of the dialog
+			var exportSvg = function(scale, transparentBackground, ignoreSelection,
+				addShadow, editable, embedImages, border, cropImage, currentPage,
+				linkTarget, grid, theme, exportType, embedFonts, embedCellMetadata,
+				dpi, icons, allPages, optimize, augmented, imageSize, tags, saveFn,
+				errorFn, cancelled)
+			{
+				// The zoom can have decimals, eg. for a width typed in the dialog
+				var val = parseFloat(scale);
+
+				if (isFinite(val) && val > 0)
+				{
+					var run = function()
+					{
+						editorUi.exportSvg(val / 100, transparentBackground, ignoreSelection,
+							addShadow, editable, embedImages, border, !cropImage, currentPage,
+							linkTarget, theme, exportType, embedFonts, saveFn, embedCellMetadata,
+							grid, icons, allPages, null, optimize, augmented, imageSize, errorFn,
+							cancelled, tags);
+					};
+
+					if (allPages)
+					{
+						editorUi.prepareOtherPages(run);
+					}
+					else
+					{
+						run();
+					}
+				}
+				else if (errorFn != null)
+				{
+					errorFn();
+				}
+			};
+
 			editorUi.showExportDialog(mxResources.get('formatSvg'), true, mxResources.get('export'),
 				'https://www.drawio.com/doc/faq/export-diagram',
 				mxUtils.bind(this, function(scale, transparentBackground, ignoreSelection,
 					addShadow, editable, embedImages, border, cropImage, currentPage,
 					linkTarget, grid, theme, exportType, embedFonts, embedCellMetadata,
-					dpi, icons, allPages)
+					dpi, icons, allPages, optimize, augmented, imageSize, tags)
 				{
-					// The zoom can have decimals, eg. for a width typed in the dialog
-					var val = parseFloat(scale);
 					editorUi.lastExportSvgEditable = editable;
-
-					if (isFinite(val) && val > 0)
-					{
-						var exportSvg = function()
-						{
-							editorUi.exportSvg(val / 100, transparentBackground, ignoreSelection,
-								addShadow, editable, embedImages, border, !cropImage, currentPage,
-								linkTarget, theme, exportType, embedFonts, null, embedCellMetadata,
-								grid, icons, allPages);
-						};
-
-						if (allPages)
-						{
-							editorUi.prepareOtherPages(exportSvg);
-						}
-						else
-						{
-							exportSvg();
-						}
-					}
-				}), true, editorUi.lastExportSvgEditable, 'svg', true);
+					exportSvg(scale, transparentBackground, ignoreSelection, addShadow,
+						editable, embedImages, border, cropImage, currentPage, linkTarget,
+						grid, theme, exportType, embedFonts, embedCellMetadata, dpi, icons,
+						allPages, optimize, augmented, imageSize, tags);
+				}), true, editorUi.lastExportSvgEditable, 'svg', true, exportSvg);
 		}));
 
 		function exportImage(format, defaultEditable, done)
@@ -1943,9 +1979,16 @@
 		action.setToggleAction(true);
 		action.setSelectedCallback(function() { return graph.shadowVisible; });
 
+		// The version at the end of the Help menu: About draw.io where the
+		// row aboutDialog is on (isAboutDialogEnabled, MessageTemplate.js),
+		// Shift switches the debug output
 		editorUi.actions.put('about', new Action('v' + EditorUi.VERSION, function(arg1, evt)
 		{
-			if (mxEvent.isShiftDown(evt) && (EditorUi.isElectronApp ||
+			if (!mxEvent.isShiftDown(evt) && editorUi.isAboutDialogEnabled())
+			{
+				editorUi.showAboutDialog();
+			}
+			else if (mxEvent.isShiftDown(evt) && (EditorUi.isElectronApp ||
 				editorUi.isOwnGDriveDomain()))
 			{
 				if (urlParams['test'] == '1')
@@ -2191,7 +2234,11 @@
 		action.setSelectedCallback(mxUtils.bind(this, function() { return this.animationWindow != null && this.animationWindow.window.isVisible(); }));
 
 		// Shown on aj/ac domains and in the desktop app unless
-		// AI is explicitly disabled in the configuration
+		// AI is explicitly disabled in the configuration, and only with a
+		// backend of the chat (EditorUi.getGenerateBackends): the desktop app
+		// and offline have none without a model with its key or the key
+		// enableAiClipboard, whose Clipboard is off by default (the driver,
+		// 30 November 2026)
 		if (((EditorUi.isElectronApp && (Editor.enableAi ||
 			Editor.config == null || (Editor.config.enableAi == null &&
 			Editor.config.enableChatGpt == null))) ||
@@ -2203,7 +2250,8 @@
 			Editor.aiActions.length > 0 &&
 			editorUi.isExternalDataComms())) &&
 			editorUi.getServiceName() == 'draw.io' &&
-			EditorUi.isMermaidSupported())
+			EditorUi.isMermaidSupported() &&
+			editorUi.getGenerateBackends().length > 0)
 		{
 			var generateAction = editorUi.actions.put('generate', new Action('generate', function()
 			{
@@ -2229,6 +2277,24 @@
 			{
 				return isGraphEnabled();
 			};
+
+			// The button Generate of the toolbar of Classic and Atlas shows and
+			// runs the flag of the action (Toolbar.addItem), so the flag follows
+			// the graph: disabled while no file is open (setGraphEnabled), as
+			// the menus have no Generate then (Codex's review, 30 November 2026),
+			// and while the diagram is read-only or the file is locked, where
+			// the chat would insert into the locked diagram. The current
+			// isEnabled of the graph, as read-only and locked files replace it
+			// after isGraphEnabled was bound, and they fire lockedChanged
+			// (Codex's review of #1915)
+			var updateGenerateEnabled = function()
+			{
+				generateAction.setEnabled(graph.isEnabled());
+			};
+
+			graph.addListener('enabledChanged', updateGenerateEnabled);
+			editorUi.addListener('lockedChanged', updateGenerateEnabled);
+			updateGenerateEnabled();
 
 			generateAction.setToggleAction(true);
 
@@ -2549,11 +2615,25 @@
 				Action.prototype.getTitle.apply(this, arguments);
 		};
 
+		// The dialog Layout Settings next to Arrange my diagram in every theme
+		// (the driver, 1 December 2026: "dann layout einstellungen den alten
+		// dialog wieder zurückbringen, wir behalten den neben arrange my
+		// diagram", first for Fusion, then in Classic, Sketch, Minimal, Atlas
+		// and Simple too), in the look of the theme (showLayoutSettingsDialog,
+		// LayoutForms.js); the section Settings of the panel of Arrange my
+		// diagram stays (showLayoutSettings)
 		editorUi.actions.addAction('layoutSettings...', function()
 		{
 			if (isLayoutPickerEnabled())
 			{
-				editorUi.showLayoutSettings();
+				if (typeof editorUi.showLayoutSettingsDialog === 'function')
+				{
+					editorUi.showLayoutSettingsDialog();
+				}
+				else
+				{
+					editorUi.showLayoutSettings();
+				}
 			}
 		}).isEnabled = isLayoutPickerEnabled;
 
@@ -2623,6 +2703,53 @@
 		
 		var menus = this;
 
+		// The menu of the Layout button in the top bar of Simple (simpleLayoutElt
+		// in SimpleClassic.js): Arrange my diagram... and Style my diagram...,
+		// then the layout menu as Layout ▸ without the two (simpleLayoutSubmenu).
+		// No Generate (the driver, 1 December 2026: "im layout button sollte
+		// dann "erzeugen" fehlen, der rest bleibt wie im sparkle button"),
+		// which Insert has; it was the first item, in a section of its own,
+		// while the button was the sparkle (25 November to 1 December 2026).
+		// The toolbar of Classic and Atlas had this menu from 28 to 30 November
+		// 2026; since then it has the button Generate and the Layout menu again
+		// (grapheditor/Toolbar.js).
+		// Where the theme has neither of the two (the layout picker and tidy
+		// are off, as in the desktop app) or the configuration hides Layout ▸
+		// it is the layout menu itself. It is enabled as the layout menu is.
+		var layoutMenu = this.get('layout');
+		var simpleLayoutMenu = this.put('simpleLayout', new Menu(function(menu, parent)
+		{
+			// Where the configuration hides Layout ▸ (hideMenuItems: ['layout'],
+			// eg. Arrange › Layout ▸ of Classic) the menu has the layouts
+			// itself, as without the two items, so it never drops them
+			// (Codex's review of #1867, when the toolbar of Classic had this
+			// menu). Simple shows no Layout button then (isSimpleLayoutMenuShown)
+			var submenu = menus.hiddenMenuItems == null || !menus.hiddenMenuItems['layout'];
+
+			if (submenu && menus.addLayoutStartItems(menu, parent) > 0)
+			{
+				menus.simpleLayoutSubmenu = true;
+
+				try
+				{
+					menus.addSubmenu('layout', menu, parent);
+				}
+				finally
+				{
+					menus.simpleLayoutSubmenu = false;
+				}
+			}
+			else
+			{
+				menus.addMenu('layout', menu, parent);
+			}
+		}, layoutMenu.isEnabled()));
+
+		layoutMenu.addListener('stateChanged', function()
+		{
+			simpleLayoutMenu.setEnabled(layoutMenu.isEnabled());
+		});
+
 		this.get('layout').funct = function(menu, parent)
 		{
 			// The Simple UI has the layout picker and the layout form instead
@@ -2633,8 +2760,10 @@
 			if (typeof Editor.isSimpleModern === 'function' && Editor.isSimpleModern())
 			{
 				// Fusion: Choose Layout first, so every menu with this submenu
-				// can apply a layout (… › Arrange has them above Layout ▸, see
-				// SimpleMenus.js)
+				// can apply a layout, and Layout Settings... with its dialog
+				// next to it (… › Arrange has them above Layout ▸, see
+				// SimpleMenus.js; the driver, 1 December 2026: "wir behalten
+				// den neben arrange my diagram")
 				if (simple && !menus.simpleArrangeLayout)
 				{
 					menus.addMenuItems(menu, ['chooseLayout', 'layoutSettings', '-'], parent);
@@ -2644,13 +2773,24 @@
 			{
 				// Classic and Simple keep their layouts and tools below
 				// Arrange my diagram and Style my diagram, a section of its own
-				// at the top (driver, 13 and 16 November 2026)
-				menus.addLayoutStartItems(menu, parent);
+				// at the top (driver, 13 and 16 November 2026); not as Layout ▸
+				// of the menu simpleLayout, which has them above it
+				if (!menus.simpleLayoutSubmenu)
+				{
+					menus.addLayoutStartItems(menu, parent);
+				}
 
-				// Layout Settings is More options... of the panel of Classic (a
-				// button of its dialog on phones), an item of the menu next to
-				// the panel of Simple
-				if (simple)
+				// Layout Settings... is the first item below them in Simple and,
+				// since 28 November 2026, in Classic, Sketch, Minimal and Atlas
+				// too, wherever the layout picker is on (the driver: "noch das
+				// "Layout Einstellungen" von simple theme ins classic layout menu
+				// nehmen, aber im classic die "alten" layout menu einträge noch
+				// lassen, einfach layout einstellungen oben hineinnehmen"), and
+				// the first of Layout ▸ of the menu simpleLayout. It opens the
+				// dialog Layout Settings (since 1 December 2026); More options...
+				// of the panel of Classic (a button of its dialog on phones)
+				// shows the section Settings. No separator below it, as in Simple
+				if (picker)
 				{
 					menus.addMenuItems(menu, ['layoutSettings'], parent);
 				}
@@ -2667,6 +2807,8 @@
 				action.funct();
 			}, parent, null, lastEnabled);
 
+			// One entry of the omnibox with the path and the state of this item
+			menus.setItemAction(item, 'runLastLayout', 'runLastLayout');
 			menus.addShortcut(item, action);
 
 			// Says why it is disabled (see EditorUi.getDisabledReason)
@@ -3998,7 +4140,8 @@
 			{
 				editorUi.showPublishLinkDialog(null, null, null, null, null, null, publicUrl, editorUi.getCurrentFile(),
 					function(linkTarget, linkColor, currentPage, lightbox, editLink, layers, width, height,
-						tags, link, transparent, darkMode, allPages, useTagSettings, linkIcons, tooltipIcons)
+						tags, link, transparent, darkMode, allPages, useTagSettings, linkIcons, tooltipIcons,
+						viewerUi)
 					{
 						var params = [];
 
@@ -4011,10 +4154,11 @@
 
 						var dlg = new EmbedDialog(editorUi, editorUi.createLink(linkTarget, linkColor,
 							allPages, lightbox, editLink, layers, (link == 'public') ? publicUrl : null,
-							link == 'copy', params, null, currentPage, null, darkMode, linkIcons, tooltipIcons));
+							link == 'copy', params, null, currentPage, null, darkMode, linkIcons, tooltipIcons,
+							viewerUi));
 						editorUi.showDialog(dlg.container, 450, 270, true, true, null, false, null, new mxRectangle(0, 0, 400, 250));
 						dlg.init();
-					}, null, true);
+					}, null, true, null, true);
 			});
 		}, null, null, null, !editorUi.isOffline()));
 
@@ -4661,8 +4805,9 @@
 					if (key == 'simple')
 					{
 						// The theme Fusion (formerly Simple Modern, see FusionTheme.js),
-						// listed as Beta on app.diagrams.net and preprod.diagrams.net
-						// (Editor.fusionThemeOffered), with test=1 and in its sessions
+						// listed where it is offered (app.diagrams.net, preprod.diagrams.net,
+						// the previews of drawio-dev and a desktop app that ships all of the theme, see
+						// Editor.fusionThemeOffered), with test=1 and in its sessions
 						if (typeof Editor.isModernThemeListed === 'function' &&
 							Editor.isModernThemeListed(theme))
 						{
@@ -5183,25 +5328,13 @@
 				return result;
 			};
 
-			// Duration of the zoom transitions of the buttons
-			var zoomDuration = (ForceExplorer.isReducedMotion()) ? 0 : 300;
-
 			// Applies the given change of the view at once and transitions from
-			// the previous view with an ease-out (see Graph.transitionViewState)
+			// the previous view with an ease-out (see Graph.animateViewChange,
+			// also used by the new Lightbox and the new Viewer)
 			var animateViewChange = function(change)
 			{
-				var view = graph.view;
-				var s0 = view.scale;
-				var tr0 = view.translate.clone();
-				var left = lightbox.scrollLeft;
-				var top = lightbox.scrollTop;
 				stopScroll();
-				change();
-
-				// The change of the scroll position is part of the previous translate
-				graph.transitionViewState(s0, new mxPoint(
-					tr0.x + (lightbox.scrollLeft - left) / s0,
-					tr0.y + (lightbox.scrollTop - top) / s0), zoomDuration);
+				graph.animateViewChange(change);
 			};
 
 			// Moves the cell to the center, zooming a little if needed, and makes
@@ -5531,28 +5664,24 @@
 				});
 			});
 
+			// Toggles between actual size and fit (see Graph.toggleActualSize)
 			addButton(bottomRight, createIcon(Editor.zoomFitImage), mxResources.get('fit'), function()
 			{
-				animateViewChange(function()
+				stopScroll();
+				graph.toggleActualSize(function()
 				{
-					if (graph.view.scale == 1)
-					{
-						ui.lightboxMaxFitScale = maxFitScale;
+					ui.lightboxMaxFitScale = maxFitScale;
 
-						try
-						{
-							ui.lightboxFit();
-						}
-						finally
-						{
-							ui.lightboxMaxFitScale = 1;
-						}
-					}
-					else
+					try
 					{
-						graph.zoomTo(1);
+						ui.lightboxFit();
 					}
-
+					finally
+					{
+						ui.lightboxMaxFitScale = 1;
+					}
+				}, null, function()
+				{
 					ui.chromelessResize(false);
 				});
 			});
@@ -6854,25 +6983,22 @@
 				// menu of Fusion
 				this.addCollaborationItems(menu, parent, this.isFollowMeName());
 
-				// The Hand tool replaces Read-only, which stays in the lock icon of
-				// the status, for locked files and in Classic. It is here only
-				// while the top bar has no Hand button (windows narrower than
-				// simpleHandToolMinWidth; the driver, 22 November 2026), checked
-				// as the menu opens.
+				// Read-only directly above Fullscreen: a drag pans there instead of
+				// the rubber band (EditorUi.isReadOnlyPanEnabled; the driver,
+				// 24 November 2026). Select (V) and the Hand tool (H) are above it
+				// only while the top bar has no Hand button (windows narrower than
+				// simpleHandToolMinWidth; the driver, 22 November 2026), checked as
+				// the menu opens, as the pair of the top bar (the driver, 25
+				// November 2026)
 				var items = ['-'];
 
-				if (!editorUi.isHandToolEnabled())
+				if (editorUi.isHandToolEnabled() && (editorUi.isSimpleHandButtonShown == null ||
+					!editorUi.isSimpleHandButtonShown()))
 				{
-					items.push('readOnly');
-				}
-				else if (editorUi.isSimpleHandButtonShown == null ||
-					!editorUi.isSimpleHandButtonShown())
-				{
-					items.push('handTool');
+					items.push('selectTool', 'handTool');
 				}
 
-				items.push('fullscreen');
-				this.addMenuItems(menu, items, parent);
+				this.addMenuItems(menu, items.concat(['readOnly', 'fullscreen']), parent);
 			}
 			else
 			{

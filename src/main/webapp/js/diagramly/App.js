@@ -40,6 +40,23 @@ App = function(editor, container, lightbox)
 		}
 	}
 
+	// Reloads this tab when About draw.io reloaded another tab for an update
+	// (App.prototype.handleUpdateReload), only with no unsaved changes
+	try
+	{
+		mxEvent.addListener(window, 'storage', mxUtils.bind(this, function(evt)
+		{
+			if (evt.key == '.drawio-update-reload')
+			{
+				this.handleUpdateReload(evt.newValue);
+			}
+		}));
+	}
+	catch (e)
+	{
+		// ignore
+	}
+
 	// Reloads this tab when a release channel switch (flagged by
 	// switchReleaseChannel in any tab) activates the other channel's
 	// service worker, so no tab keeps running one channel's shell against
@@ -683,6 +700,103 @@ App.updateServiceWorker = function(done, timeout)
 };
 
 /**
+ * Milliseconds that About draw.io waits for the service worker to answer the
+ * message getVersion (App.getServiceWorkerVersion) before it shows no line
+ * of the update.
+ */
+App.serviceWorkerVersionTimeout = 5000;
+
+/**
+ * Milliseconds for which a reload for an update in another tab
+ * (.drawio-update-reload, App.prototype.reloadForUpdate) reloads this tab, as
+ * the switch of the release channel (.drawio-channel-switch-ts).
+ */
+App.updateReloadDelay = 600000;
+
+/**
+ * Compares the given versions of releases (digits and dots, eg. 32.7.10):
+ * returns 1 if a is newer, -1 if b is newer, 0 if they are equal, or null if
+ * one is not a version of a release (the dev mode has @DRAWIO-VERSION@).
+ */
+App.compareVersions = function(a, b)
+{
+	var re = /^\d+(\.\d+)*$/;
+
+	if (typeof a !== 'string' || typeof b !== 'string' || !re.test(a) || !re.test(b))
+	{
+		return null;
+	}
+
+	var pa = a.split('.');
+	var pb = b.split('.');
+
+	for (var i = 0; i < Math.max(pa.length, pb.length); i++)
+	{
+		var d = parseInt(pa[i] || '0', 10) - parseInt(pb[i] || '0', 10);
+
+		if (d != 0)
+		{
+			return (d > 0) ? 1 : -1;
+		}
+	}
+
+	return 0;
+};
+
+/**
+ * Asks the given service worker for the version that it was built for (the
+ * message getVersion, answered through a port by GenerateServiceWorker.java)
+ * and calls fn with the version, or with null if it does not answer within
+ * App.serviceWorkerVersionTimeout (a worker of before this message never
+ * does).
+ */
+App.getServiceWorkerVersion = function(worker, fn)
+{
+	var done = false;
+	var thread = null;
+
+	var finish = function(version)
+	{
+		if (!done)
+		{
+			done = true;
+			window.clearTimeout(thread);
+			fn(version);
+		}
+	};
+
+	if (worker == null || typeof MessageChannel === 'undefined')
+	{
+		finish(null);
+	}
+	else
+	{
+		thread = window.setTimeout(function()
+		{
+			finish(null);
+		}, App.serviceWorkerVersionTimeout);
+
+		try
+		{
+			var channel = new MessageChannel();
+
+			channel.port1.onmessage = function(evt)
+			{
+				var data = evt.data;
+				finish((data != null && typeof data.version === 'string') ? data.version : null);
+				channel.port1.close();
+			};
+
+			worker.postMessage({getVersion: true}, [channel.port2]);
+		}
+		catch (e)
+		{
+			finish(null);
+		}
+	}
+};
+
+/**
  * Returns 'stable' if this browser is pinned to the stable release channel,
  * or null for the default (beta) channel.
  */
@@ -948,6 +1062,30 @@ App.isSimpleThemePreferred = function()
 };
 
 /**
+ * Returns true if Automatic, the theme of a start without a theme in the
+ * settings or the URL, is Simple in this session, else it is Classic: on
+ * small screens and touch devices (isSimpleThemePreferred) on the hosts of
+ * the web app and with dev=1 or test=1, never in an embed or the desktop app,
+ * whose release (a page of file: without these parameters) starts Automatic
+ * in Classic. The start (realMain in App.main), the switch to Automatic
+ * (EditorUi.doSetCurrentTheme) and its name in the hints of the theme Fusion
+ * (SimpleUi.getThemeName) use it, so they agree: in a narrow window of the
+ * desktop app, Use Simple switched to Simple but every later start opened
+ * Classic (Claude on #1871). The desktop app ignores dev=1 and test=1 here,
+ * so its builds for development start as its release does.
+ */
+App.isAutomaticThemeSimple = function()
+{
+	var host = window.location.hostname;
+
+	return urlParams['embed'] != '1' && !(typeof mxIsElectron !== 'undefined' && mxIsElectron) &&
+		(urlParams['dev'] == 1 || urlParams['test'] == 1 || host === 'test.draw.io' ||
+		host === 'www.draw.io' || host === 'preprod.diagrams.net' || host === 'app.diagrams.net' ||
+		host === 'jgraph.github.io' || /drawio-dev\.pages\.dev$/.test(host)) &&
+		App.isSimpleThemePreferred();
+};
+
+/**
  * Returns true if the session needs the stylesheet of the theme Fusion
  * (styles/fusion.css, see SimpleUi.loadCss), which App.main loads before it
  * creates the UI: a start in the theme or its alias simple=new, not in a
@@ -977,13 +1115,36 @@ App.isFusionScriptsNeeded = function()
  * session opens in the previous look of the Simple theme, as a session of
  * another theme (a switch into the theme tries again), the stored theme
  * stays, and the restart message is shown once the UI is created. Returns
- * the given callback of App.main with the message.
+ * the given callback of App.main with the message. In the desktop app
+ * (Editor.isFusionThemeDesktop) its files are on disk, so its release does
+ * not ship them: the session is not offered the theme
+ * (Editor.fusionThemeDesktopFailed), and the start of a new install
+ * (Editor.fusionThemeDefault) goes on as the start of before, in Automatic
+ * (resolved by App.main after this), without the message and storing nothing.
  */
 App.leaveFusion = function(callback)
 {
+	var desktop = typeof Editor.isFusionThemeDesktop === 'function' &&
+		Editor.isFusionThemeDesktop();
+
 	Editor.modernTheme = false;
 	Editor.modernAlias = false;
 	Editor.modernInstalled = false;
+
+	if (desktop)
+	{
+		Editor.fusionThemeDesktopFailed();
+
+		// Editor.isFusionThemeDefaultStart requires no theme before
+		if (Editor.fusionThemeDefault)
+		{
+			Editor.fusionThemeDefault = false;
+			Editor.currentTheme = null;
+			window.uiTheme = null;
+
+			return callback;
+		}
+	}
 
 	return function(ui)
 	{
@@ -1077,17 +1238,21 @@ App.main = function main(callback, createUi)
 		// Handles uncaught errors before the app is loaded
 		window.onerror = function(message, url, linenumber, colno, err)
 		{
-			// Ignores errors of foreign scripts which carry no information and
-			// the notices of ResizeObserver loops (see isResizeObserverLoopError)
+			// Ignores errors of foreign scripts which carry no information, the
+			// notices of ResizeObserver loops (see isResizeObserverLoopError) and
+			// errors of scripts that in-app browsers evaluate in the page, which
+			// are not errors of the app: neither logged nor shown in an alert
+			// (see isInjectedScriptError)
 			if (EditorUi.isOpaqueScriptError(message, linenumber) ||
-				EditorUi.isResizeObserverLoopError(message))
+				EditorUi.isResizeObserverLoopError(message) ||
+				EditorUi.isInjectedScriptError(message, url))
 			{
 				return;
 			}
 
 			EditorUi.logError('Global: ' + ((message != null) ? message : ''),
 				url, linenumber, colno, err, null, true);
-			
+
 			if (window.console != null && !EditorUi.isElectronApp)
 			{
 				console.error('Message:', message, '\nURL:', url, '\nLine:',
@@ -1471,17 +1636,10 @@ App.main = function main(callback, createUi)
 					try
 					{
 						// Uses simple theme on small screens in own domain standalone app
+						// (Automatic, see App.isAutomaticThemeSimple)
 						try
 						{
-							if ((Editor.currentTheme == null && urlParams['embed'] != '1' &&
-								(urlParams['dev'] == 1 || urlParams['test'] == 1 ||
-								window.location.hostname === 'test.draw.io' ||
-								window.location.hostname === 'www.draw.io' ||
-								window.location.hostname === 'preprod.diagrams.net' ||
-								window.location.hostname === 'app.diagrams.net' ||
-								window.location.hostname === 'jgraph.github.io' ||
-								(/drawio-dev\.pages\.dev$/.test(window.location.hostname)))) &&
-								App.isSimpleThemePreferred())
+							if (Editor.currentTheme == null && App.isAutomaticThemeSimple())
 							{
 								Editor.currentTheme = 'simple';
 							}
@@ -1880,6 +2038,305 @@ App.main = function main(callback, createUi)
 mxUtils.extend(App, EditorUi);
 
 /**
+ * Returns true if About draw.io checks for an update: the online app (not the
+ * desktop app, embeds, Confluence and Jira, see Editor.getFeaturePlatform)
+ * with its service worker (Editor.enableServiceWorker: the hosts of draw.io,
+ * not a copy that someone else hosts), a version of a release (not the dev
+ * mode) and About draw.io on (isAboutDialogEnabled: a tab with the row
+ * aboutDialog off has no update, so the reload of another tab for one does
+ * not reload it either, see handleUpdateReload).
+ */
+App.prototype.isUpdateCheckEnabled = function()
+{
+	return this.isAboutDialogEnabled() && Editor.enableServiceWorker && ('serviceWorker' in navigator) &&
+		!EditorUi.isElectronApp && Editor.getFeaturePlatform() == 'online' &&
+		!this.editor.isChromelessView() &&
+		App.compareVersions(EditorUi.VERSION, EditorUi.VERSION) != null;
+};
+
+/**
+ * Checks for an update when About draw.io opens, and only then (no bell, no
+ * toast, no periodic check: the notice of new versions was reverted as
+ * annoying on 2 July 2026): checks for a new service worker, waits while one
+ * installs (it calls skipWaiting, so it activates once it is installed, and
+ * the tab runs the old scripts until it reloads), then asks the active worker
+ * for its version. Calls callback with ready and the version if it is newer
+ * than the running one (a reload starts it), with current if not (also for an
+ * older worker, eg. after a reload that bypassed it, where a reload would go
+ * back) and with null if the worker does not answer. A failed check (offline,
+ * or an install that failed) still asks the active worker, but knows nothing
+ * of a newer release: it calls callback with null instead of current.
+ */
+App.prototype.checkForUpdate = function(callback)
+{
+	var done = false;
+
+	var finish = function(state, version)
+	{
+		if (!done)
+		{
+			done = true;
+			callback(state, version);
+		}
+	};
+
+	try
+	{
+		navigator.serviceWorker.getRegistration().then(function(reg)
+		{
+			if (reg == null)
+			{
+				finish(null, null);
+			}
+			else
+			{
+				var failed = false;
+
+				var ask = function()
+				{
+					App.getServiceWorkerVersion(reg.active, function(version)
+					{
+						var cmp = App.compareVersions(version, EditorUi.VERSION);
+						finish((cmp == null || (cmp <= 0 && failed)) ? null :
+							((cmp > 0) ? 'ready' : 'current'), version);
+					});
+				};
+
+				var wait = function()
+				{
+					var sw = reg.installing || reg.waiting;
+
+					if (sw == null)
+					{
+						ask();
+					}
+					else
+					{
+						// Redundant is a failed install: the active worker answers
+						var check = function()
+						{
+							if (sw.state == 'activated' || sw.state == 'redundant')
+							{
+								failed = failed || sw.state == 'redundant';
+								sw.removeEventListener('statechange', check);
+								ask();
+							}
+						};
+
+						sw.addEventListener('statechange', check);
+						check();
+					}
+				};
+
+				reg.update().then(wait, function()
+				{
+					failed = true;
+					wait();
+				});
+			}
+		})['catch'](function()
+		{
+			finish(null, null);
+		});
+	}
+	catch (e)
+	{
+		finish(null, null);
+	}
+};
+
+/**
+ * Returns true if the given file is a diagram of the device that was never
+ * saved to a file (a LocalFile without a handle, eg. a new diagram in the
+ * browser without a storage): the case that onBeforeUnload warns about with
+ * ensureDataSaved, even when the file is not modified.
+ */
+App.prototype.isUnsavedLocalFile = function(file)
+{
+	return file != null && file.constructor == LocalFile && file.getHash() == '' &&
+		urlParams['nowarn'] != '1' && !this.isDiagramEmpty() && urlParams['url'] == null &&
+		!this.editor.isChromelessView() && file.fileHandle == null;
+};
+
+/**
+ * Returns true if the chat of Generate (chatWindow, in its window, the panel
+ * of PanelHost.js or the host of Fusion) holds what a reload would lose: it
+ * is no dialog and keeps its conversations, the typed prompt, an attachment
+ * and a dictation in memory only (ChatWindow.controls.hasContent).
+ */
+App.prototype.hasChatContent = function()
+{
+	var c = (this.chatWindow != null) ? this.chatWindow.controls : null;
+
+	return c != null && typeof c.hasContent === 'function' && c.hasContent();
+};
+
+/**
+ * Returns true if a reload of this tab would lose work: a label in the
+ * editor, unsaved changes or a diagram of the device that was never saved
+ * (isUnsavedLocalFile).
+ */
+App.prototype.hasUnsavedWork = function()
+{
+	var file = this.getCurrentFile();
+
+	return this.editor.graph.isEditing() || (file != null &&
+		(file.isModified() || this.isUnsavedLocalFile(file)));
+};
+
+/**
+ * Reload of About draw.io for the given new version: asks to save first if
+ * a reload would lose work (hasUnsavedWork; Cancel changes nothing), then
+ * waits for the new service worker (App.updateServiceWorker). Work started
+ * meanwhile keeps the tab: changes, a label in the editor, another file (eg.
+ * a new diagram of the device that was never saved, which is not modified)
+ * or another dialog than About draw.io (its fields). It then asks the active
+ * worker for its version again: if it is still newer, it tells the other
+ * tabs (.drawio-update-reload, see handleUpdateReload) and reloads; else it
+ * keeps the tab and calls the optional function notNewer with the state of
+ * the line of the update: current if the worker went back to the running
+ * release or an older one (a rollback), null if it does not answer (every
+ * worker of a release with getVersion answers, so it is most likely a
+ * rollback to a release of before, and a reload would load that older
+ * release).
+ */
+App.prototype.reloadForUpdate = function(version, notNewer)
+{
+	// About draw.io, whose Reload was clicked: another dialog that opens
+	// meanwhile keeps the tab (handleUpdateReload keeps it for any dialog)
+	var dialog = this.dialog;
+	var file = this.getCurrentFile();
+
+	// Work after the question (or while the worker updates) keeps the tab
+	var changed = mxUtils.bind(this, function()
+	{
+		var current = this.getCurrentFile();
+
+		return this.editor.graph.isEditing() || current != file ||
+			(current != null && current.isModified()) ||
+			(this.dialog != null && this.dialog != dialog);
+	});
+
+	var reload = mxUtils.bind(this, function()
+	{
+		App.updateServiceWorker(mxUtils.bind(this, function()
+		{
+			if (!changed())
+			{
+				this.getActiveServiceWorkerVersion(mxUtils.bind(this, function(active)
+				{
+					var cmp = App.compareVersions(active, EditorUi.VERSION);
+
+					if (changed())
+					{
+						// Keeps the tab
+					}
+					else if (cmp == null || cmp <= 0)
+					{
+						if (notNewer != null)
+						{
+							notNewer((cmp == null) ? null : 'current');
+						}
+					}
+					else
+					{
+						try
+						{
+							localStorage.setItem('.drawio-update-reload', JSON.stringify(
+								{version: active, ts: Date.now()}));
+						}
+						catch (e)
+						{
+							// ignore
+						}
+
+						this.reloadApp();
+					}
+				}));
+			}
+		}));
+	});
+
+	if (this.hasUnsavedWork())
+	{
+		this.confirm(mxResources.get('aboutSaveBeforeReload'), mxUtils.bind(this, function()
+		{
+			this.saveFile(false, mxUtils.bind(this, function()
+			{
+				// The file of the reload, also one that the save replaced (eg. a
+				// new diagram saved to a storage); changes made while saving
+				// keep the tab
+				file = this.getCurrentFile();
+
+				if (!changed())
+				{
+					reload();
+				}
+			}));
+		}), null, mxResources.get('aboutSaveAndReload'), mxResources.get('cancel'));
+	}
+	else
+	{
+		reload();
+	}
+};
+
+/**
+ * Calls fn with the version of the active service worker
+ * (App.getServiceWorkerVersion), or with null if there is none or it does not
+ * answer.
+ */
+App.prototype.getActiveServiceWorkerVersion = function(fn)
+{
+	try
+	{
+		navigator.serviceWorker.getRegistration().then(function(reg)
+		{
+			App.getServiceWorkerVersion((reg != null) ? reg.active : null, fn);
+		})['catch'](function()
+		{
+			fn(null);
+		});
+	}
+	catch (e)
+	{
+		fn(null);
+	}
+};
+
+/**
+ * Reloads this tab for the reload for an update in another tab (the value of
+ * .drawio-update-reload, see reloadForUpdate) if it is at most
+ * App.updateReloadDelay old, its version is newer than the running one and
+ * a reload loses nothing here (hasUnsavedWork, no dialog is open, whose
+ * fields a reload would lose, and the chat of Generate holds nothing, see
+ * hasChatContent: review of #1871), as for a switch of the release channel.
+ */
+App.prototype.handleUpdateReload = function(value)
+{
+	try
+	{
+		var signal = (value != null && this.isUpdateCheckEnabled()) ? JSON.parse(value) : null;
+
+		if (signal != null && typeof signal.version === 'string' && typeof signal.ts === 'number')
+		{
+			var elapsed = Date.now() - signal.ts;
+
+			if (elapsed >= 0 && elapsed < App.updateReloadDelay &&
+				App.compareVersions(signal.version, EditorUi.VERSION) > 0 &&
+				!this.hasUnsavedWork() && this.dialog == null && !this.hasChatContent())
+			{
+				this.reloadApp();
+			}
+		}
+	}
+	catch (e)
+	{
+		// ignore
+	}
+};
+
+/**
  * Interval to show dialog for unsaved data if autosave is on.
  * Default is 300000 (5 minutes).
  */
@@ -1894,6 +2351,22 @@ App.prototype.compactMode = false;
  *
  */
 App.prototype.fullscreenMode = false;
+
+/**
+ * Counts the changes of the file ID in the hash (the hashchange handler),
+ * see createFileLoadWaitCancel.
+ */
+App.prototype.hashVisits = 0;
+
+/**
+ * While loadFile closes the top dialog, the functions that end what that
+ * dialog held back, else null. The close then loads nothing of its own (eg.
+ * the error of a file that is read, see createFileLoadWaitError) but adds
+ * such a function, which loadFile calls with false where it loads in this
+ * window, and with true where this window opens no file of it (the offer of
+ * a new window), so that a visit that the read held back loads or asks then.
+ */
+App.prototype.loadFileHidesDialog = null;
 
 /**
  * Queue for loading plugins and wait for UI instance
@@ -3605,9 +4078,7 @@ App.prototype.onBeforeUnload = function()
 		if (file != null)
 		{
 			// KNOWN: Message is ignored by most browsers
-			if (file.constructor == LocalFile && file.getHash() == '' && !file.isModified() &&
-				urlParams['nowarn'] != '1' && !this.isDiagramEmpty() && urlParams['url'] == null &&
-				!this.editor.isChromelessView() && file.fileHandle == null)
+			if (this.isUnsavedLocalFile(file) && !file.isModified())
 			{
 				return mxResources.get('ensureDataSaved');
 			}
@@ -3665,22 +4136,38 @@ App.prototype.getThumbnail = function(width, fn, border)
 {
 	border = (border != null) ? border : 0;
 	var result = false;
-	
+	var graph = null;
+
+	// Removes the temporary graph of the first page (see below) from the DOM
+	// once the thumbnail is painted or painting failed
+	var removeTemporaryGraph = mxUtils.bind(this, function()
+	{
+		if (graph != null && graph != this.editor.graph &&
+			graph.container.parentNode != null)
+		{
+			graph.container.parentNode.removeChild(graph.container);
+		}
+	});
+
 	try
 	{
 		var acceptResponse = true;
 		
 		// The thumbnail is stored with the file, so it shows the cells as
 		// stored in its XML, not as shown or styled only in this window (eg.
-		// by the steps of custom links in a locked file or in the Hand tool
-		// of Simple, see showGraphAsStored), from the call below until the
-		// graph is rendered (success)
+		// by the steps of custom links in a locked file, a read-only window or
+		// the Hand tool of Simple, see showGraphAsStored), from the call below
+		// until the graph is rendered (success)
 		var restoreView = function() {};
 
+		// A late rendering of the temporary graph is not used, so it is removed
+		// at once (for a rendering that never ends, eg. an image that does not
+		// load)
 		var timeoutThread = window.setTimeout(mxUtils.bind(this, function()
 		{
 			acceptResponse = false;
 			restoreView();
+			removeTemporaryGraph();
 			fn(null);
 		}), this.timeout);
 		
@@ -3700,7 +4187,7 @@ App.prototype.getThumbnail = function(width, fn, border)
 			this.thumbImageCache = new Object();
 		}
 		
-		var graph = this.editor.graph;
+		graph = this.editor.graph;
 		var bgImg = graph.backgroundImage;
 		
 		// Exports PNG for first page while other page is visible by creating a graph
@@ -3721,9 +4208,20 @@ App.prototype.getThumbnail = function(width, fn, border)
 			else if (page.viewState != null && page.viewState != null)
 			{
 				graph.mathEnabled = page.viewState.mathEnabled;
-				bgImg = page.viewState.backgroundImage;
-				graph.setBackgroundImage(bgImg);
+				graph.setBackgroundImage(page.viewState.backgroundImage);
 				graph.setMeasureScale(page.viewState.measureScale);
+
+				// The image that the graph has, eg. of the page that a link to a
+				// page (originalSrc without src) refers to (see the
+				// setBackgroundImage of the graph in EditorUi)
+				bgImg = graph.backgroundImage;
+			}
+			else
+			{
+				// A first page without a view state (eg. an empty diagram node,
+				// see updatePageRoot) has no background image, not the one of
+				// the page that is shown
+				bgImg = null;
 			}
 
 			graph.getGlobalVariable = function(name)
@@ -3752,23 +4250,12 @@ App.prototype.getThumbnail = function(width, fn, border)
 
 		   	this.editor.exportToCanvas(mxUtils.bind(this, function(canvas)
 		   	{
-		   		try
-		   		{
-			   		// Removes temporary graph from DOM
-	   	   	    	if (graph != this.editor.graph && graph.container.parentNode != null)
-					{
-						graph.container.parentNode.removeChild(graph.container);
-					}
-				}
-				catch (e)
-				{
-					canvas = null;
-				}
-				
+				removeTemporaryGraph();
 		   		success(canvas);
 		   	}), width, this.thumbImageCache, '#ffffff', function()
 		   	{
 		   		// Continues with null in error case
+				removeTemporaryGraph();
 		   		success();
 		   	}, null, null, null, null, null, null, graph, border, null, null,
 			   null, 'diagram', null);
@@ -3791,12 +4278,19 @@ App.prototype.getThumbnail = function(width, fn, border)
 			var t = graph.view.translate;
 			var s = graph.view.scale;
 
-			if (bgImg != null)
+			// Where the view and the exports paint the background image (see
+			// mxGraphView.redrawBackgroundImage and Graph.getSvg), in the units
+			// of the bounds of the graph. Its source comes from the JSON of the
+			// file and is a string for the image functions of the canvases.
+			var bgBounds = (bgImg != null && typeof bgImg.src === 'string' &&
+				bgImg.width != null && bgImg.height != null) ?
+				new mxRectangle((t.x + bgImg.x) * s, (t.y + bgImg.y) * s,
+					bgImg.width * s, bgImg.height * s) : null;
+
+			if (bgBounds != null)
 			{
 				bounds = mxRectangle.fromRectangle(bounds);
-				bounds.add(new mxRectangle(
-					(t.x + bgImg.x) * s, (t.y + bgImg.y) * s,
-					bgImg.width * s, bgImg.height * s));
+				bounds.add(bgBounds);
 			}
 
 			var scale = width / bounds.width;
@@ -3829,17 +4323,7 @@ App.prototype.getThumbnail = function(width, fn, border)
 			ctx.fillStyle = bg;
 			ctx.fillRect(x0, y0, Math.ceil(bounds.width + 4), Math.ceil(bounds.height + 4));
 			ctx.restore();
-			
-			// Paints background image
-			if (bgImg != null)
-			{
-				var img = new Image();
-				img.src = bgImg.src;
 
-				ctx.drawImage(img, bgImg.x * scale, bgImg.y * scale,
-					bgImg.width * scale, bgImg.height * scale);
-			}
-			
 			var htmlCanvas = new mxJsCanvas(canvas);
 			
 			// NOTE: htmlCanvas passed into async canvas is only used for image
@@ -3870,29 +4354,71 @@ App.prototype.getThumbnail = function(width, fn, border)
 			{
 				// No text output for thumbnails
 			};
-	
+
+			// The background image is loaded in the first pass and painted in
+			// the second as the images of shapes are (eg. through the proxy for
+			// http and https URLs, see mxAsyncCanvas.rewriteImageSource), as an
+			// image that is not loaded is not painted, with its aspect ratio as
+			// in the view and the exports. It is left out if it would make the
+			// canvas unreadable, whose data URL is the thumbnail (DriveClient):
+			// eg. an image of another origin that is not proxied (a URL that is
+			// protocol-relative or in uppercase, or a redirect) or, in WebKit,
+			// an SVG with HTML labels (eg. of a link to a page).
+			var isReadableImage = function(img)
+			{
+				try
+				{
+					var test = document.createElement('canvas');
+					test.width = 1;
+					test.height = 1;
+					var testCtx = test.getContext('2d');
+					testCtx.drawImage(img, 0, 0, 1, 1);
+					testCtx.getImageData(0, 0, 1, 1);
+
+					return true;
+				}
+				catch (e)
+				{
+					return false;
+				}
+			};
+
+			if (bgBounds != null)
+			{
+				asynCanvas.image(bgBounds.x, bgBounds.y, bgBounds.width,
+					bgBounds.height, bgImg.src, true, false, false);
+			}
+
 			imgExport.drawState(graph.getView().getState(graph.model.root), asynCanvas);
-	
+
 			asynCanvas.finish(mxUtils.bind(this, function()
 			{
 				try
 				{
-					imgExport.drawState(graph.getView().getState(graph.model.root), htmlCanvas);
-					
-			   		// Removes temporary graph from DOM
-	   	   	    	if (graph != this.editor.graph && graph.container.parentNode != null)
+					var bgImage = (bgBounds != null) ? htmlCanvas.images[
+						htmlCanvas.rewriteImageSource(bgImg.src)] : null;
+
+					if (bgImage != null && bgImage.width > 0 &&
+						bgImage.height > 0 && isReadableImage(bgImage))
 					{
-						graph.container.parentNode.removeChild(graph.container);
+						htmlCanvas.image(bgBounds.x, bgBounds.y, bgBounds.width,
+							bgBounds.height, bgImg.src, true, false, false);
 					}
+
+					imgExport.drawState(graph.getView().getState(graph.model.root), htmlCanvas);
 				}
 				catch (e)
 				{
 					canvas = null;
 				}
+				finally
+				{
+					removeTemporaryGraph();
+				}
 
 				success(canvas);
 			}));
-			
+
 			result = true;
 		}
 	}
@@ -3904,19 +4430,16 @@ App.prototype.getThumbnail = function(width, fn, border)
 		{
 			restoreView();
 		}
-		
-		// Removes temporary graph from DOM
-  	    if (graph != null && graph != this.editor.graph && graph.container.parentNode != null)
-		{
-			graph.container.parentNode.removeChild(graph.container);
-		}
 	}
-	
+
+	// Without a thumbnail (no canvas, no file or an error above) no callback
+	// removes the temporary graph
 	if (!result)
 	{
 		window.clearTimeout(timeoutThread);
+		removeTemporaryGraph();
 	}
-	
+
 	return result;
 };
 
@@ -4380,10 +4903,14 @@ App.prototype.start = function()
 		{
 			// Ignores the notices of ResizeObserver loops (Grammarly [1344], and
 			// any observer that loops in a frame of a resize of the window, see
-			// isResizeObserverLoopError) and errors of foreign scripts, eg.
-			// in-app browsers, which carry no information (the app keeps working)
+			// isResizeObserverLoopError), errors of foreign scripts, eg.
+			// in-app browsers, which carry no information, and errors of scripts
+			// that in-app browsers evaluate in the page, which are not errors of
+			// the app (see isInjectedScriptError): neither logged nor shown in the
+			// error dialog (the app keeps working)
 			if (!EditorUi.isResizeObserverLoopError(message) &&
-				!EditorUi.isOpaqueScriptError(message, linenumber))
+				!EditorUi.isOpaqueScriptError(message, linenumber) &&
+				!EditorUi.isInjectedScriptError(message, url))
 			{
 				// "Invalid or unexpected token" is a JS engine parse error that can only
 				// come from eval() or new Function(). All eval() calls in the codebase are
@@ -4401,7 +4928,7 @@ App.prototype.start = function()
 		};
 		
 		// Listens to changes of the hash if not in embed or client mode
-		if (urlParams['client'] != '1' && urlParams['embed'] != '1')
+		if (this.isHashNavigation())
 		{
 			// Installs listener to claim current draft if there is one
 			try
@@ -4439,6 +4966,8 @@ App.prototype.start = function()
 					if (id != lastId)
 					{
 						lastId = id;
+						this.hashVisits++;
+						this.stopFileLoadWait();
 						var file = this.getCurrentFile();
 
 						// A file created from a #create link is also the file of
@@ -4447,6 +4976,12 @@ App.prototype.start = function()
 							file.createdHash != id))
 						{
 							this.loadFile(id, true);
+						}
+						else
+						{
+							// Back to the file that shows closes the question about
+							// its unsaved changes for the file that the user left
+							this.hideFileLoadQuestion();
 						}
 					}
 					else
@@ -5167,7 +5702,8 @@ App.prototype.executeCreateObject = function(value, done)
 
 			if (maxLen > 0 && data.length > maxLen)
 			{
-				throw new Error(mxResources.get('promptTooLarge', [maxLen]));
+				throw new Error(mxResources.get('promptTooLarge', [maxLen.toLocaleString(),
+					data.length.toLocaleString(), (data.length - maxLen).toLocaleString()]));
 			}
 
 			// Every caller (the create and smart-template links, the create
@@ -5177,17 +5713,159 @@ App.prototype.executeCreateObject = function(value, done)
 			// fell through to invalidCallFnNotFound.
 			this.spinner.stop();
 
-			if (this.spinner.spin(document.body, mxResources.get('generate') +
-				' \'' + ((data.length > 80) ? data.substring(0, 80) + '...' :
-				data) + '\''))
+			// The load of the hash of the link (eg. #create) is pending while
+			// its message shows and its answer is awaited, so that a change of
+			// the file that shows (eg. its save) keeps the hash of the link
+			// (isHashLoadPending), whose change abandons it on the previews
+			var linkLoad = this.currentFileLoad;
+
+			if (linkLoad != null && (linkLoad.hashId == null ||
+				linkLoad.hashId != this.getDiagramId()))
 			{
-				this.generateOpenAiMermaidDiagram(data, function(xml)
+				linkLoad = null;
+			}
+
+			var setPending = function(pending)
+			{
+				if (linkLoad != null)
 				{
-					createDiagram(xml);
-				}, mxUtils.bind(this, function(e)
+					linkLoad.pending = pending;
+				}
+			};
+
+			// isCurrent is an optional function that returns false if the
+			// answer is no longer wanted, which then opens nothing
+			var generate = mxUtils.bind(this, function(isCurrent)
+			{
+				if (this.spinner.spin(document.body, mxResources.get('generate') +
+					' \'' + ((data.length > 80) ? data.substring(0, 80) + '...' :
+					data) + '\''))
 				{
-					this.handleError(e, mxResources.get('errorLoadingFile'));
-				}), {complexity: 'high'});
+					var hashListener = null;
+					setPending(true);
+
+					var removeHashListener = function()
+					{
+						if (hashListener != null)
+						{
+							mxEvent.removeListener(window, 'hashchange', hashListener);
+							hashListener = null;
+						}
+					};
+
+					// Stops the spinner and starts the load of the hash that the
+					// hashchange handler could not start under it (eg. Back to an
+					// earlier file), or asks again about unsaved changes for no
+					// hash without the spinner (loadFileOfHash)
+					var abandon = mxUtils.bind(this, function()
+					{
+						removeHashListener();
+						setPending(false);
+						this.spinner.stop();
+						this.loadFileOfHash();
+					});
+
+					var req = this.generateOpenAiMermaidDiagram(data, mxUtils.bind(this, function(xml)
+					{
+						removeHashListener();
+						setPending(false);
+
+						if (isCurrent == null || isCurrent())
+						{
+							createDiagram(xml);
+						}
+						else
+						{
+							abandon();
+						}
+					}), mxUtils.bind(this, function(e)
+					{
+						removeHashListener();
+						setPending(false);
+
+						if (isCurrent == null || isCurrent())
+						{
+							this.handleError(e, mxResources.get('errorLoadingFile'));
+						}
+						else
+						{
+							abandon();
+						}
+					}), {complexity: 'high'});
+
+					// A change of the hash while the answer is pending (Back,
+					// Forward, a link; isCurrent is only given on the previews)
+					// abandons it at once and starts the load of the new hash.
+					// Waiting for the answer let Forward to the link revive it
+					// (its load could not start under the spinner, so the hash
+					// and the file load were current again), never loaded the
+					// file of Back after an error, and with unsaved changes
+					// Discard changes resumed the spinner (confirm), so the load
+					// did not start and asked again later. The hashchange handler
+					// of the app runs first; the load here closes its question
+					// about unsaved changes and asks it again without the spinner,
+					// also for no hash, whose load needs no spinner.
+					if (isCurrent != null && req != null)
+					{
+						hashListener = function()
+						{
+							req.abort();
+							abandon();
+						};
+
+						mxEvent.addListener(window, 'hashchange', hashListener);
+					}
+				}
+				else
+				{
+					setPending(false);
+				}
+			});
+
+			// The previews of drawio-dev show Generate for testing only
+			// (isGeneratePreviewOnly): the message first, then the sample
+			// as the answer of the hosted service
+			if (this.isGeneratePreviewOnly())
+			{
+				var currentLoad = this.currentFileLoad;
+				var currentHash = window.location.hash;
+
+				// Another hash or file load since the message (eg. Back, whose
+				// load closes the message in loadFile) or while the sample is
+				// pending abandons the link, so that the sample does not replace
+				// what the user went to. A change of the hash while the message
+				// shows abandons it as well (showGeneratePreviewOnly).
+				var isCurrent = mxUtils.bind(this, function()
+				{
+					return window.location.hash == currentHash &&
+						this.currentFileLoad == currentLoad;
+				});
+
+				setPending(true);
+
+				// A change of the hash while the message shows ends the pending
+				// load at once, as fn then never runs (Claude's review of #1695:
+				// Back to the file that shows closes nothing, so the load stayed
+				// pending, and once a rename had changed the hash of that file
+				// its later changes kept the old hash, see isHashLoadPending)
+				this.showGeneratePreviewOnly(mxUtils.bind(this, function()
+				{
+					if (isCurrent())
+					{
+						generate(isCurrent);
+					}
+					else
+					{
+						setPending(false);
+					}
+				}), function()
+				{
+					setPending(false);
+				});
+			}
+			else
+			{
+				generate();
 			}
 		}
 		else if (value.type == 'csv')
@@ -5241,7 +5919,8 @@ App.prototype.openGenerateDialog = function(prompt)
 
 		this.installWindowPersistence('chat', this.chatWindow);
 
-		if (saved != null && prompt == null)
+		// The chat in the panel of Simple (PanelHost.js) has no saved state
+		if (saved != null && prompt == null && this.chatWindow.window.sidePanel == null)
 		{
 			this.restoreWindowState('chat', this.chatWindow);
 		}
@@ -5314,7 +5993,9 @@ App.prototype.openTemplateDialog = function(generatePrompt, searchTerms)
 		{
 			this.sidebar.hideTooltip();
 		}));
-		
+
+		// The Browser template can be resized (TemplateBrowser.js)
+		this.addNewDialogResize(dlg);
 		dlg.init();
 
 		if (searchTerms != null && searchTerms.length > 0)
@@ -5676,6 +6357,11 @@ App.prototype.showDriveAccessDialog = function(id, changeUserFn, cancelFn)
 		this.installAuthLayout(dlg, 'driveAccess', div);
 	}
 
+	// The height of its content while it is shown, in every language (the
+	// driver, 1 December 2026: the row of the links was cut in German), at
+	// most the visible area less the margin of the frame (Dialog.isAutoHeight)
+	dlg.container.dialogAutoHeight = true;
+
 	// Escape closes the dialog without the Cancel button
 	this.showDialog(dlg.container, 420, null, true, false, function(cancel, isEsc)
 	{
@@ -5835,10 +6521,15 @@ App.prototype.addLanguageMenu = function(elt, addLabel, right)
 };
 
 /**
- * Loads the given file handle as a local file.
+ * Loads the given file handle as a local file. Without success, it opens the
+ * file (openFileHandle), and the optional error and cancel are those of
+ * openFileHandle.
  */
-App.prototype.loadFileSystemEntry = function(fileHandle, success, error)
+App.prototype.loadFileSystemEntry = function(fileHandle, success, error, cancel)
 {
+	// openFileHandle shows its own errors with their titles by default
+	var openError = error;
+
 	error = (error != null) ? error : mxUtils.bind(this, function(e)
 	{
 		this.handleError(e);
@@ -5869,7 +6560,8 @@ App.prototype.loadFileSystemEntry = function(fileHandle, success, error)
 						}
 						else
 						{
-							this.openFileHandle(e.target.result, file.name, file, false, fileHandle, editable);
+							this.openFileHandle(e.target.result, file.name, file, false,
+								fileHandle, editable, null, openError, cancel);
 						}
 					}
 					catch(e)
@@ -6028,10 +6720,20 @@ App.prototype.pickFile = function(mode)
 			{
 				window.showOpenFilePicker().then(mxUtils.bind(this, function(fileHandles)
 				{
-					if (fileHandles != null && fileHandles.length > 0 &&
-						this.spinner.spin(document.body, mxResources.get('loading')))
+					if (fileHandles != null && fileHandles.length > 0)
 					{
-						this.loadFileSystemEntry(fileHandles[0]);
+						// The file replaces a load that waits for a client that may
+						// never load, whose spinner would keep it from opening, and
+						// its error, or where this window opens no diagram of it,
+						// leaves the link of that load
+						var load = this.stopFileLoadWait(true);
+
+						if (this.spinner.spin(document.body, mxResources.get('loading')))
+						{
+							this.loadFileSystemEntry(fileHandles[0], null,
+								this.createFileLoadWaitError(load),
+								this.createFileLoadWaitCancel(load));
+						}
 					}
 				}), mxUtils.bind(this, function(e)
 				{
@@ -6052,7 +6754,11 @@ App.prototype.pickFile = function(mode)
 					{
 						if (input.files != null)
 						{
-							this.openFiles(input.files);
+							// See the native picker above (openFiles spins)
+							var load = (input.files.length > 0) ? this.stopFileLoadWait(true) : null;
+
+							this.openFiles(input.files, null, null, this.createFileLoadWaitError(load),
+								this.createFileLoadWaitCancel(load));
 							
 				    		// Resets input to force change event for
 							// same file (type reset required for IE)
@@ -6617,9 +7323,12 @@ App.prototype.saveFile = function(forceDialog, success)
 									var replace = this.mode == null || (currentFile == null ||
 											currentFile.mode == null);
 
+									// A name that ends with .drawiox.svg creates an augmented SVG
 									this.createFile(name, this.getFileData(/(\.xml)$/i.test(name) ||
 										name.indexOf('.') < 0 || /(\.drawio)$/i.test(name),
-										/(\.svg)$/i.test(name), /(\.html)$/i.test(name)), null,
+										/(\.svg)$/i.test(name), /(\.html)$/i.test(name), null, null,
+										null, null, null, null, null, null, null, null,
+										Graph.isAugmentedSvgFilename(name)), null,
 										mode, done, replace, folderId, null, null,
 										mxUtils.bind(this, function()
 										{
@@ -7341,22 +8050,338 @@ App.prototype.fileCreated = function(file, libs, replace, done, clibs, success, 
 };
 
 /**
+ * Loads the file of the hash where another file shows, or the file of a hash
+ * where none shows, after something that spun when the hash changed is
+ * abandoned (eg. Generate on the previews or the load of a hash that was
+ * left): the hashchange handler could not start that load under its spinner.
+ * Where the handler asked about unsaved changes under the spinner, this
+ * closes that question and asks again without it, also for no hash, so that
+ * its answer does not spin again (Cancel and Discard changes resume the
+ * spinner that the question paused). Where the file of the hash shows, it
+ * closes that question if it asks for another file (hideFileLoadQuestion).
+ * Does nothing where the app does not follow the hash (isHashNavigation).
+ */
+App.prototype.loadFileOfHash = function()
+{
+	if (this.isHashNavigation())
+	{
+		var id = this.getDiagramId();
+		var file = this.getCurrentFile();
+
+		if ((file != null) ? (file.getHash() != id && file.createdHash != id) :
+			(id != null && id.length > 0))
+		{
+			this.loadFile(id, true);
+		}
+		else
+		{
+			this.hideFileLoadQuestion();
+		}
+	}
+};
+
+/**
+ * Returns true if the app loads the file of the hash when the hash changes,
+ * which it does not in client and embed mode (no hashchange handler).
+ */
+App.prototype.isHashNavigation = function()
+{
+	return urlParams['client'] != '1' && urlParams['embed'] != '1';
+};
+
+/**
+ * Returns the ID of the hash that a load of the given ID is for (eg. Back),
+ * or null if it is not for the hash or the app does not follow the hash.
+ * forHash is the ID of the hash where it is not id (see loadFile).
+ */
+App.prototype.getHashIdOfLoad = function(id, forHash)
+{
+	return (!this.isHashNavigation()) ? null : ((forHash != null) ? forHash :
+		((this.getDiagramId() == id) ? id : null));
+};
+
+/**
+ * Closes the question of loadFile about unsaved changes if it was asked for
+ * a hash that is no longer the hash (eg. once the hash is the one of the
+ * file that shows again), or with force, as another load replaces it, also
+ * where another dialog covers it (eg. the warning of sanityCheck), which
+ * then stays the top dialog. Its buttons do not run, so the spinner that it
+ * paused does not spin again.
+ */
+App.prototype.hideFileLoadQuestion = function(force)
+{
+	var question = this.fileLoadQuestion;
+	var index = (question != null && this.dialogs != null) ?
+		mxUtils.indexOf(this.dialogs, question.dialog) : -1;
+
+	if (index >= 0 && (force || (question.id != null &&
+		question.id != this.getDiagramId())))
+	{
+		this.fileLoadQuestion = null;
+
+		if (question.dialog == this.dialog)
+		{
+			this.hideDialog();
+		}
+		else
+		{
+			// Below the top dialog it would show again once that dialog
+			// closes, and its Discard changes would load the file that the
+			// user left over the changes
+			if (question.dialog.close(true) !== false)
+			{
+				this.dialogs.splice(index, 1);
+			}
+		}
+	}
+};
+
+/**
+ * Stops the load that waits for a client that may never load (the client of
+ * Google Drive for a link to a file of Drive, see loadFile) and its spinner
+ * if the hash is no longer the one of that load, or with force, as another
+ * load replaces it: its spinner would keep every later load from starting.
+ * Returns the load whose wait it stopped, or null.
+ */
+App.prototype.stopFileLoadWait = function(force)
+{
+	var load = this.currentFileLoad;
+
+	if (load != null && load.stopWait != null && (force ||
+		load.hashId != this.getDiagramId()))
+	{
+		load.stopWait();
+
+		return load;
+	}
+
+	return null;
+};
+
+/**
+ * Returns the function for a file that the user opened without loadFile (eg.
+ * a file of the device) where it stopped the given load that waited for a
+ * client (stopFileLoadWait) and this window opens no diagram of that file
+ * (eg. a library, Open in New Window, Cancel, or its error once it closes),
+ * or null where nothing needs to go back: nothing completes or leaves the
+ * link of that load any more, so the hash goes back to the file that shows,
+ * as for a load that fails, if it is still the one of the link and that load
+ * still owns it: no load started since and no question about unsaved changes
+ * asks for that hash (eg. Back from the offer of a new window, which leaves
+ * it open, then Forward to the link, whose new load closes it). Where the
+ * user went to another hash since, which could not load under the spinner
+ * of the file (eg. Back, then Forward to the link while the file is read),
+ * the file of the hash loads instead (loadFileOfHash). Until then that hash
+ * is pending (readVisits, see isHashLoadPending and isFileReadSpinning).
+ */
+App.prototype.createFileLoadWaitCancel = function(load)
+{
+	// The visits of hashes before the file (see the hashchange handler)
+	var visits = this.hashVisits;
+
+	if (load != null && load.hashId != null)
+	{
+		load.readVisits = visits;
+	}
+
+	return (load == null || load.hashId == null) ? null : mxUtils.bind(this, function()
+	{
+		// The file no longer holds back the visits since (isHashLoadPending)
+		load.readVisits = null;
+
+		// The stopped load is not pending (stopWait), so the hash load is
+		// pending only for the question of a new visit of the link
+		if (this.currentFileLoad == load && !this.isHashLoadPending())
+		{
+			if (this.hashVisits != visits)
+			{
+				// A hash that the user went to since (eg. Back, then Forward to
+				// the link while the file is read) could not load under the
+				// spinner of the file, so it loads now (see isOutdated)
+				this.loadFileOfHash();
+			}
+			else if (this.getDiagramId() == load.hashId)
+			{
+				var file = this.getCurrentFile();
+
+				if (file == null)
+				{
+					window.location.hash = '';
+					this.showSplash();
+				}
+				else
+				{
+					window.location.hash = '#' + file.getHash();
+				}
+			}
+		}
+	});
+};
+
+/**
+ * Returns true while the spinner belongs to a file that the user opened
+ * without loadFile where it stopped the load that waited for a client, and
+ * that is read (eg. a file of the device, see createFileLoadWaitCancel): it
+ * did not open yet, and its error and its cancel did not end it. Once its
+ * error shows, the spinner has stopped.
+ */
+App.prototype.isFileReadSpinning = function()
+{
+	var load = this.currentFileLoad;
+
+	return load != null && load.readVisits != null && this.getCurrentFile() == load.file &&
+		this.spinner != null && this.spinner.active === true;
+};
+
+/**
+ * Returns the handler of an error (and its optional title) of a file that
+ * the user opened without loadFile where it stopped the given load that
+ * waited for a client, or null for the default: once the error closes, the
+ * hash goes back to the file that shows (createFileLoadWaitCancel), but for
+ * Try Again, which reads again.
+ */
+App.prototype.createFileLoadWaitError = function(load)
+{
+	var cancel = this.createFileLoadWaitCancel(load);
+
+	return (cancel == null) ? null : mxUtils.bind(this, function(e, title)
+	{
+		// An error with a retry has Try Again and Cancel (see handleError)
+		var err = (e != null && e.error != null) ? e.error : e;
+		var retry = err != null && err.retry != null;
+		var closed = false;
+		var done = false;
+
+		this.spinner.stop();
+
+		// Every close of the error runs the cancel, also Escape, so a visit
+		// that the read held back loads or asks once. OK runs it as it closes
+		// the error and then again as its function, hence done. Try Again and
+		// Cancel of an error with a retry close it first and then run their
+		// function: Cancel runs this again, which runs the cancel, and Try
+		// Again reads again, and that read keeps holding back the visits
+		// until it ends (eg. the timeout of an import, see createTimeout).
+		// Tolerance: other code that closes such an error with neither Escape
+		// nor a load (loadFile) runs no cancel, and the visits stay held until
+		// the next load. A load that closes the error (eg. a visit of another
+		// hash while it shows) takes over the cancel (see loadFileHidesDialog).
+		this.handleError(e, title, mxUtils.bind(this, function(cancelled, isEsc)
+		{
+			if (!done)
+			{
+				if (this.loadFileHidesDialog != null)
+				{
+					done = true;
+
+					this.loadFileHidesDialog.push(function(run)
+					{
+						if (run)
+						{
+							cancel();
+						}
+						else
+						{
+							load.readVisits = null;
+						}
+					});
+				}
+				else if (retry && !closed && !cancelled && !isEsc)
+				{
+					closed = true;
+				}
+				else
+				{
+					done = true;
+					cancel();
+				}
+			}
+		}), true);
+	});
+};
+
+/**
+ * Returns true while the hash is one that the user went to and whose file
+ * does not show yet: a load that started for a hash is pending and the
+ * hash is not the one of the file that showed then, or the question about
+ * unsaved changes asks for the file of the hash. A change of the file that
+ * shows (eg. its save) then keeps the hash (descriptorChanged), as the load
+ * drops its answer once the hash is another one (see isOutdated). A file
+ * that the user opened without loadFile where it stopped a load that waited
+ * for a client holds back the visits of hashes since until it opens or its
+ * cancel loads the hash (eg. Back, then Forward to the link while the file
+ * is read and its error, which runs the cancel as it closes, see
+ * createFileLoadWaitCancel and createFileLoadWaitError).
+ */
+App.prototype.isHashLoadPending = function()
+{
+	var id = this.getDiagramId();
+	var load = this.currentFileLoad;
+	var question = this.fileLoadQuestion;
+
+	// The hash of the file that shows is also the hash that a file of a
+	// #create link was rewritten to (createdHash, see the hashchange handler)
+	return (load != null && (load.pending || (load.readVisits != null &&
+		load.readVisits != this.hashVisits)) && load.hashId != null &&
+		this.getCurrentFile() == load.file && id != load.fileHash &&
+		(load.file == null || load.file.createdHash != id)) ||
+		(question != null && question.id == id && this.dialogs != null &&
+		mxUtils.indexOf(this.dialogs, question.dialog) >= 0);
+};
+
+/**
  * Loads the file with the given ID, or the given file if it is already
  * loaded. If a file is open and sameWindow is false, a dialog offers to open
  * the file in a new window. Asks before discarding changes unless force is
- * true.
+ * true. forHash is the ID of the hash that the load is for where it is not
+ * id (eg. the load of Google Drive for a link to a file of Drive, see
+ * isOutdated), or null.
  */
-App.prototype.loadFile = function(id, sameWindow, file, success, force)
+App.prototype.loadFile = function(id, sameWindow, file, success, force, forHash)
 {
 	if (urlParams['openInSameWin'] == '1' || navigator.standalone)
 	{
 		sameWindow = true;
 	}
-	
-	this.hideDialog();
-	
+
+	// The close of the top dialog by this load loads nothing of its own (eg.
+	// the error of a file that is read, see createFileLoadWaitError) and
+	// leaves the end of what it held back to release
+	var hides = this.loadFileHidesDialog;
+	var held = [];
+	this.loadFileHidesDialog = held;
+
+	try
+	{
+		this.hideDialog();
+	}
+	finally
+	{
+		this.loadFileHidesDialog = hides;
+	}
+
+	// Ends what the dialog that this closed held back: this load replaces it,
+	// or with run, this window opens no file of this load (the offer of a new
+	// window), so a visit that the read of a file held back loads or asks
+	var release = function(run)
+	{
+		var fns = held.splice(0, held.length);
+
+		for (var i = 0; i < fns.length; i++)
+		{
+			fns[i](run);
+		}
+	};
+
+	// A question for a hash that the user left, which another dialog
+	// covered (the top dialog that this closed). One for the hash stays
+	// until this window loads (fn): the offer of a new window keeps the tab
+	this.hideFileLoadQuestion();
+
 	var fn2 = mxUtils.bind(this, function()
 	{
+		// Replaces a load that waits for a client that may never load
+		this.stopFileLoadWait(true);
+
 		if (id == null || id.length == 0)
 		{
 			this.clearStatus();
@@ -7364,8 +8389,43 @@ App.prototype.loadFile = function(id, sameWindow, file, success, force)
 		}
 		else if (this.spinner.spin(document.body, mxResources.get('loading')))
 		{
-			// Every kind of load replaces the one before it, see isOutdated
-			var load = this.currentFileLoad = {};
+			// The ID of the hash that the load is for (eg. Back), or null
+			var hashId = this.getHashIdOfLoad(id, forHash);
+
+			// Every kind of load replaces the one before it, see isOutdated.
+			// pending is true while an answer is awaited (isHashLoadPending).
+			var previousFile = this.getCurrentFile();
+			var load = this.currentFileLoad = {hashId: hashId, pending: false,
+				file: previousFile, fileHash: (previousFile != null) ?
+				previousFile.getHash() : null};
+
+			// An answer that comes late must not replace what the user opened
+			// since, or show its error there: after another load or file (Drive
+			// retries a rate limit for about a minute beside other requests), or
+			// once the hash is another one (eg. Back to a file whose answer is
+			// slow, then Forward to the file that still shows, which loads
+			// nothing as it shows). The load of the new hash could not start
+			// under the spinner of this load, so it starts here.
+			var isOutdated = mxUtils.bind(this, function()
+			{
+				load.pending = false;
+				var newerLoad = this.currentFileLoad != load;
+				var hashLeft = hashId != null && this.getDiagramId() != hashId;
+				var outdated = newerLoad || hashLeft || this.getCurrentFile() != previousFile;
+
+				// The spinner belongs to the newer load
+				if (outdated && !newerLoad)
+				{
+					this.spinner.stop();
+
+					if (hashLeft)
+					{
+						this.loadFileOfHash();
+					}
+				}
+
+				return outdated;
+			});
 
 			// Handles files from localStorage
 			if (id.charAt(0) == 'L')
@@ -7566,6 +8626,8 @@ App.prototype.loadFile = function(id, sameWindow, file, success, force)
 							{
 								var tempId = url.substring(31, url.lastIndexOf('&ex'));
 								
+								// The load of Drive is for the hash of the link, whose
+								// answer it drops once the user left that hash
 								this.loadFile('G' + tempId, sameWindow, null, mxUtils.bind(this, function()
 								{
 									var currentFile = this.getCurrentFile();
@@ -7584,7 +8646,7 @@ App.prototype.loadFile = function(id, sameWindow, file, success, force)
 									{
 										success();
 									}
-								}));
+								}), null, hashId);
 								
 								return true;
 							}
@@ -7596,7 +8658,57 @@ App.prototype.loadFile = function(id, sameWindow, file, success, force)
 						
 						if (!fallback() && this.spinner.spin(document.body, mxResources.get('loading')))
 						{
-							this.addListener('clientLoaded', fallback);
+							var waiting = true;
+
+							// Ends the wait. Its listener goes after the event, as a
+							// listener that is removed while the event fires makes the
+							// next one miss it (mxEventSource.fireEvent)
+							var endWait = mxUtils.bind(this, function()
+							{
+								waiting = false;
+								load.stopWait = null;
+
+								window.setTimeout(mxUtils.bind(this, function()
+								{
+									this.removeListener(clientLoaded);
+								}), 0);
+							});
+
+							// Waits for the client of Drive (clientLoaded fires for each
+							// client, the others keep the spinner of the wait) unless the
+							// load or the file changed meanwhile
+							var clientLoaded = mxUtils.bind(this, function()
+							{
+								if (waiting)
+								{
+									if (isOutdated())
+									{
+										endWait();
+									}
+									else if (this.drive != null)
+									{
+										endWait();
+										fallback();
+									}
+									else
+									{
+										load.pending = true;
+									}
+								}
+							});
+
+							// Nothing else ends the wait and its spinner where the
+							// client never loads (eg. blocked): the hash that leaves it
+							// or another load does (stopFileLoadWait)
+							load.stopWait = mxUtils.bind(this, function()
+							{
+								endWait();
+								load.pending = false;
+								this.spinner.stop();
+							});
+
+							load.pending = true;
+							this.addListener('clientLoaded', clientLoaded);
 						}
 						
 						return true;
@@ -7607,10 +8719,17 @@ App.prototype.loadFile = function(id, sameWindow, file, success, force)
 					}
 				});
 				
+				load.pending = true;
+
 				this.loadTemplate(url, mxUtils.bind(this, function(text)
 				{
+					if (isOutdated())
+					{
+						return;
+					}
+
 					this.spinner.stop();
-					
+
 					if (text != null && text.length > 0)
 					{
 						var filename = this.defaultFilename;
@@ -7668,6 +8787,11 @@ App.prototype.loadFile = function(id, sameWindow, file, success, force)
 					}
 				}), mxUtils.bind(this, function()
 				{
+					if (isOutdated())
+					{
+						return;
+					}
+
 					if (!doFallback())
 					{
 						this.spinner.stop();
@@ -7699,25 +8823,10 @@ App.prototype.loadFile = function(id, sameWindow, file, success, force)
 						var peerChar = id.charAt(0);
 						// Malformed hashes are passed on as-is so that the service reports the error
 						id = mxUtils.safeDecodeURIComponent(id.substring(1));
+						load.pending = true;
 
-						// Drive retries a rate limit for about a minute beside other requests,
-						// so the answer can come after another load or file. It must not
-						// replace what the user opened since, or show its error there.
-						var previousFile = this.getCurrentFile();
-
-						var isOutdated = mxUtils.bind(this, function()
-						{
-							var newerLoad = this.currentFileLoad != load;
-							var outdated = newerLoad || this.getCurrentFile() != previousFile;
-
-							// The spinner belongs to the newer load
-							if (outdated && !newerLoad)
-							{
-								this.spinner.stop();
-							}
-
-							return outdated;
-						});
+						// A sign-in that is cancelled ends the load (showAuthDialog)
+						load.peer = peer;
 
 						peer.getFile(id, mxUtils.bind(this, function(file)
 						{
@@ -7866,12 +8975,35 @@ App.prototype.loadFile = function(id, sameWindow, file, success, force)
 	
 	var fn = mxUtils.bind(this, function()
 	{
+		release(false);
+
+		// The question of an earlier load, also where it asks for this hash
+		// (eg. the retry of loadFileOfHash): this load asks again, and its
+		// buttons would act for the load that this replaces
+		this.hideFileLoadQuestion(true);
+
 		if (force || currentFile == null || !currentFile.isModified())
 		{
 			fn2();
 		}
+		else if (this.isFileReadSpinning())
+		{
+			// Nothing loads under the spinner of the file that is read, and the
+			// question would pause it: Discard changes would spin it again, so
+			// the load could not start and the end of the read would ask again,
+			// and an answer after the error of the read would spin it for a read
+			// that ended. The hash is pending, and the end of the read loads it
+			// and asks then (createFileLoadWaitCancel, isHashLoadPending).
+		}
 		else
 		{
+			// Ends a wait for a client that may never load before the question
+			// pauses its spinner: Cancel goes to the hash of the file that
+			// shows and Discard changes replaces it, and once something else
+			// ended the wait (eg. Back), the spinner that either button
+			// resumed would spin for nothing and keep every load from starting
+			this.stopFileLoadWait(true);
+
 			this.confirm(mxResources.get('allChangesLost'), mxUtils.bind(this, function()
 			{
 				if (currentFile != null)
@@ -7879,6 +9011,11 @@ App.prototype.loadFile = function(id, sameWindow, file, success, force)
 					window.location.hash = currentFile.getHash();
 				}
 			}), fn2, mxResources.get('cancel'), mxResources.get('discardChanges'));
+
+			// The question for the hash, see hideFileLoadQuestion and
+			// isHashLoadPending
+			this.fileLoadQuestion = {id: this.getHashIdOfLoad(id, forHash),
+				dialog: this.dialog};
 		}
 	});
 
@@ -7890,8 +9027,24 @@ App.prototype.loadFile = function(id, sameWindow, file, success, force)
 	}
 	else if (currentFile != null && !sameWindow)
 	{
-		this.showDialog(new PopupDialog(this, this.getUrl() + '#' + id,
-			null, fn).container, 340, 140, true, true);
+		// Open in This Window loads (fn). Open in New Window, Escape and the
+		// close of the offer open no file of this load in this window, so
+		// what the dialog that this closed held back ends then, and a load
+		// that closes the offer takes it over.
+		this.showDialog(new PopupDialog(this, this.getUrl() + '#' + id, function()
+		{
+			release(true);
+		}, fn).container, 340, 140, true, true, mxUtils.bind(this, function(cancel, isEsc)
+		{
+			if (this.loadFileHidesDialog != null)
+			{
+				this.loadFileHidesDialog.push(release);
+			}
+			else if (cancel || isEsc)
+			{
+				release(true);
+			}
+		}));
 	}
 	else
 	{
@@ -9185,18 +10338,24 @@ App.prototype.descriptorChanged = function()
 			this.updateDocumentTitle();
 			var newHash = file.getHash();
 			
-			if (newHash.length > 0)
+			// Keeps the hash that the user went to while its file loads (eg.
+			// a save of the file that shows during Back): the load drops its
+			// answer once the hash is another one (isOutdated)
+			if (!this.isHashLoadPending())
 			{
-				if (newHash != this.getDiagramId())
+				if (newHash.length > 0)
 				{
-					window.location.hash = newHash;
-				}
+					if (newHash != this.getDiagramId())
+					{
+						window.location.hash = newHash;
+					}
 
-				this.updateHashObject();
-			}
-			else if (window.location.hash.length > 0)
-			{
-				window.location.hash = '';
+					this.updateHashObject();
+				}
+				else if (window.location.hash.length > 0)
+				{
+					window.location.hash = '';
+				}
 			}
 		}
 	}
@@ -9217,10 +10376,17 @@ App.prototype.descriptorChanged = function()
 
 /**
  * Shows the authorization dialog for the given storage peer. Invokes fn with
- * the remember option and a function that closes the dialog.
+ * the remember option and a function that closes the dialog. The optional
+ * serviceName replaces the name of the storage in the dialog. fileLoad is the
+ * load of a file that was current when the request that asks to sign in
+ * started (see loadFile and DriveClient.executeRequest), null for none, or
+ * undefined for the load that is current now.
  */
-App.prototype.showAuthDialog = function(peer, showRememberOption, fn, closeFn)
+App.prototype.showAuthDialog = function(peer, showRememberOption, fn, closeFn, serviceName, fileLoad)
 {
+	// The load that this sign-in is for, see the close handler below: the
+	// request of an earlier load can ask once a newer one has started
+	var load = (fileLoad !== undefined) ? fileLoad : this.currentFileLoad;
 	var resume = this.spinner.pause();
 	var dlg = new AuthDialog(this, peer, showRememberOption, mxUtils.bind(this, function(remember)
 	{
@@ -9242,7 +10408,7 @@ App.prototype.showAuthDialog = function(peer, showRememberOption, fn, closeFn)
 				this.editor.setStatus(mxUtils.htmlEntities(e.message));
 			}));
 		}
-	}));
+	}), serviceName);
 
 	// Room for three lines of the Terms of Use notice (the logo loads later,
 	// so the content can't be measured); the layout of the Classic skin has
@@ -9262,6 +10428,19 @@ App.prototype.showAuthDialog = function(peer, showRememberOption, fn, closeFn)
 		if (closeFn != null)
 		{
 			closeFn(cancel);
+		}
+
+		// A cancelled sign-in ends the load of a file of the peer, whose
+		// request then calls back nothing (eg. DriveClient.executeRequest),
+		// so that a change of the file that shows writes its hash again
+		// (isHashLoadPending). Only the load of this sign-in, if it is still
+		// the current one: a load that started since (eg. in closeFn, while
+		// another dialog covered this one, or before an earlier request
+		// asked) waits for its answer.
+		if (cancel && load != null && load.peer == peer &&
+			this.currentFileLoad == load)
+		{
+			load.pending = false;
 		}
 		
 		if (cancel && this.getCurrentFile() == null && this.dialog == null)

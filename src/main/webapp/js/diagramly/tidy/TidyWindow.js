@@ -393,6 +393,46 @@ TidyWindow.prototype.init = function()
 	panel.setAttribute('role', 'dialog');
 	this.container = panel;
 
+	// In Simple the panel is the card of a tool panel in the place of the
+	// Format panel, as Arrange my diagram (EditorUi.ToolPanel and
+	// isToolPanelDocked in LayoutPicker.js, in app.min.js, which can be older
+	// than this file, see diagramly/CLAUDE.md): the frame has the head, Close
+	// and Back, the panel the rest
+	if (typeof EditorUi.ToolPanel === 'function' && typeof ui.isToolPanelDocked === 'function' &&
+		ui.isToolPanelDocked())
+	{
+		this.frame = new EditorUi.ToolPanel(ui, {card: panel, prefix: 'geTidyPanel',
+			className: 'geTidyToolPanel', count: true,
+			title: mxResources.get((style) ? 'styleMyDiagram' : 'tidyUp'),
+			back: (this.back != null) ? {label: this.back.label || mxResources.get('back'),
+				fn: mxUtils.bind(this, function()
+				{
+					this.goBack();
+				})} : null,
+			close: mxUtils.bind(this, function()
+			{
+				this.closeKeepingResult();
+			}),
+			// The panel has its own Escape (below)
+			escape: false,
+			focus: mxUtils.bind(this, function()
+			{
+				var tile = this.thumbs.querySelector('.geTidyTile:not(:disabled)');
+
+				if (tile != null)
+				{
+					tile.focus();
+				}
+				else
+				{
+					panel.focus();
+				}
+			})});
+
+		panel.removeAttribute('role');
+		this.count = this.frame.count;
+	}
+
 	// The panel is in the document, not in the editor, so it follows the
 	// color scheme of the editor explicitly, and so do the pictures of the
 	// tiles (see updateThumbnail)
@@ -416,13 +456,17 @@ TidyWindow.prototype.init = function()
 
 	var header = document.createElement('div');
 	header.className = 'geTidyPanelHeader';
-	panel.appendChild(header);
+
+	if (this.frame == null)
+	{
+		panel.appendChild(header);
+	}
 
 	// Back to the tiles of Arrange my diagram before the title, named after
 	// the place it returns to, as Back of the hosts of Fusion that another
 	// host showed (driver, 23 November 2026: "wenn geklickt gibt es kein
 	// Back zum vorherigen screen")
-	if (this.back != null)
+	if (this.back != null && this.frame == null)
 	{
 		var backLabel = this.back.label || mxResources.get('back');
 		var back = document.createElement('button');
@@ -439,28 +483,33 @@ TidyWindow.prototype.init = function()
 		}));
 	}
 
-	var title = document.createElement('div');
-	title.className = 'geTidyPanelTitle';
-	title.setAttribute('id', 'geTidyPanelTitle' + (++TidyWindow.counter));
-	mxUtils.write(title, mxResources.get((style) ? 'styleMyDiagram' : 'tidyUp'));
-	header.appendChild(title);
-	panel.setAttribute('aria-labelledby', title.getAttribute('id'));
+	TidyWindow.counter++;
 
-	this.count = document.createElement('div');
-	this.count.className = 'geTidyPanelCount';
-	header.appendChild(this.count);
-
-	var close = document.createElement('button');
-	close.className = 'geTidyPanelClose';
-	close.setAttribute('title', mxResources.get('close'));
-	close.setAttribute('aria-label', mxResources.get('close'));
-	mxUtils.write(close, '×');
-	header.appendChild(close);
-
-	mxEvent.addListener(close, 'click', mxUtils.bind(this, function()
+	if (this.frame == null)
 	{
-		this.closeKeepingResult();
-	}));
+		var title = document.createElement('div');
+		title.className = 'geTidyPanelTitle';
+		title.setAttribute('id', 'geTidyPanelTitle' + TidyWindow.counter);
+		mxUtils.write(title, mxResources.get((style) ? 'styleMyDiagram' : 'tidyUp'));
+		header.appendChild(title);
+		panel.setAttribute('aria-labelledby', title.getAttribute('id'));
+
+		this.count = document.createElement('div');
+		this.count.className = 'geTidyPanelCount';
+		header.appendChild(this.count);
+
+		var close = document.createElement('button');
+		close.className = 'geTidyPanelClose';
+		close.setAttribute('title', mxResources.get('close'));
+		close.setAttribute('aria-label', mxResources.get('close'));
+		mxUtils.write(close, '×');
+		header.appendChild(close);
+
+		mxEvent.addListener(close, 'click', mxUtils.bind(this, function()
+		{
+			this.closeKeepingResult();
+		}));
+	}
 
 	// Style with the palettes of Classic and Simple says at the top what it
 	// does, in the words of the tooltip of Style my diagram automatically in
@@ -478,7 +527,8 @@ TidyWindow.prototype.init = function()
 			'data, note), rounded steps, one font. Also styles connectors, gives their ' +
 			'labels a gap and fixes overlaps and crossings.'));
 		panel.appendChild(about);
-		panel.setAttribute('aria-describedby', about.getAttribute('id'));
+		((this.frame != null) ? this.frame.container : panel).setAttribute(
+			'aria-describedby', about.getAttribute('id'));
 	}
 
 	var hint = document.createElement('div');
@@ -516,7 +566,9 @@ TidyWindow.prototype.init = function()
 		this.addSegments(footer, mxResources.get('spacing'), 'spacing',
 			[['compact', mxResources.get('compact')], ['normal', mxResources.get('normal')],
 			['airy', mxResources.get('airy')]]);
-		this.addToggle(footer, mxResources.get('keepMyArrangement'), 'keep');
+		// Says that it tries no new layout, as Keep position on the drawing
+		// canvas of Layout Settings keeps another thing (Kym, 27 November 2026)
+		this.addToggle(footer, mxResources.get('keepMyArrangement'), 'keep', 'keepMyArrangementInfo');
 	}
 
 	var buttons = document.createElement('div');
@@ -566,8 +618,15 @@ TidyWindow.prototype.init = function()
 		}
 	}));
 
-	document.body.appendChild(panel);
-	this.updatePosition();
+	if (this.frame != null)
+	{
+		this.frame.attach();
+	}
+	else
+	{
+		document.body.appendChild(panel);
+		this.updatePosition();
+	}
 
 	// The focus moves into the panel, so that keyboards and screen readers
 	// reach it, and back when it closes (see cleanup)
@@ -630,7 +689,8 @@ TidyWindow.prototype.updatePosition = function()
 	var ui = this.ui;
 	var panel = this.container;
 
-	if (panel != null)
+	// A tool panel has its place in the editor
+	if (panel != null && this.frame == null)
 	{
 		var c = ui.container.getBoundingClientRect();
 		var d = ui.diagramContainer.getBoundingClientRect();
@@ -702,9 +762,10 @@ TidyWindow.prototype.addSegments = function(parent, label, key, values)
 };
 
 /**
- * Adds a switch for the given option.
+ * Adds a switch for the given option, with an info button for the resource
+ * key of its explanation if info is given.
  */
-TidyWindow.prototype.addToggle = function(parent, label, key)
+TidyWindow.prototype.addToggle = function(parent, label, key, info)
 {
 	var wrapper = document.createElement('label');
 	wrapper.className = 'geTidyToggle';
@@ -725,7 +786,23 @@ TidyWindow.prototype.addToggle = function(parent, label, key)
 		this.rerun();
 	}));
 
-	parent.appendChild(wrapper);
+	// The info button after the switch (addOptionInfos of PreviewDialog.js in
+	// app.min.js, which may be older than this file in extensions.min.js)
+	if (info != null && typeof this.ui.addOptionInfos === 'function')
+	{
+		var row = document.createElement('div');
+		row.className = 'geTidyToggleRow';
+		row.appendChild(wrapper);
+		parent.appendChild(row);
+		input.setAttribute('data-info', info);
+		this.ui.addOptionInfos(row, null, (typeof Editor.isSimpleModern === 'function' &&
+			Editor.isSimpleModern()) ?
+			{button: 'geSmOptionInfo', tip: 'geSmOptionInfoTip'} : null);
+	}
+	else
+	{
+		parent.appendChild(wrapper);
+	}
 };
 
 /**
@@ -1044,8 +1121,8 @@ TidyWindow.prototype.getBestIndex = function()
 };
 
 /**
- * Keeps the geometries of the cells that the results change before the
- * first result is applied, for the hover previews.
+ * Keeps the geometries and the styles of the cells that the results change
+ * before the first result is applied, for the hover previews.
  */
 TidyWindow.prototype.saveBase = function()
 {
@@ -1053,6 +1130,7 @@ TidyWindow.prototype.saveBase = function()
 	var model = graph.model;
 	var results = this.analysis.results;
 	this.base = null;
+	this.baseStyles = null;
 	this.styleBase = null;
 
 	if (this.mode == 'style')
@@ -1081,6 +1159,7 @@ TidyWindow.prototype.saveBase = function()
 	else
 	{
 		var base = Object.create(null);
+		var styles = Object.create(null);
 		var count = 0;
 
 		for (var i = 0; i < results.length; i++)
@@ -1097,10 +1176,21 @@ TidyWindow.prototype.saveBase = function()
 					base[change.id] = (geo != null) ? geo.clone() : null;
 					count++;
 				}
+
+				if (change.style !== undefined && change.parent == null &&
+					cell != null && !(change.id in styles))
+				{
+					styles[change.id] = model.getStyle(cell);
+					count++;
+				}
 			}
 		}
 
-		this.base = (count <= this.maxPreviewCells) ? base : null;
+		if (count <= this.maxPreviewCells)
+		{
+			this.base = base;
+			this.baseStyles = styles;
+		}
 	}
 };
 
@@ -1142,11 +1232,13 @@ TidyWindow.prototype.rerun = function()
 /**
  * Applies the result with the given index instead of the current one, with
  * the undo toast of Classic and Simple (see showUndoToast; Fusion shows its
- * own with Hold to compare, SimpleTidy.js).
+ * own with Hold to compare, SimpleTidy.js). A full sheet goes to half
+ * height first (see showDiagram).
  */
 TidyWindow.prototype.select = function(index)
 {
 	var edit = this.edit;
+	this.showDiagram();
 	var result = this.doSelect(index);
 
 	if (this.edit != null && this.edit !== edit && !this.destroyed &&
@@ -1161,6 +1253,22 @@ TidyWindow.prototype.select = function(index)
 	}
 
 	return result;
+};
+
+/**
+ * Returns the sheet of the panel from its full height to half height on
+ * phones in Simple (EditorUi.ToolPanel.showDiagram in LayoutPicker.js, in
+ * app.min.js, which can be older than this file, see diagramly/CLAUDE.md),
+ * so that the picture of a tile and a result that is applied are in view
+ * above it, as in Arrange my diagram (Claude's review of #1723: the full
+ * sheet hid them).
+ */
+TidyWindow.prototype.showDiagram = function()
+{
+	if (this.frame != null && typeof this.frame.showDiagram === 'function')
+	{
+		this.frame.showDiagram();
+	}
 };
 
 /**
@@ -1243,14 +1351,26 @@ TidyWindow.prototype.preview = function(index)
 		return;
 	}
 
+	// The canvas shows the geometries and the styles of the result, eg. the
+	// connectors of a layout with their new corners and connection points,
+	// as the picture of the tile and Apply do
 	var geometries = Object.create(null);
+	var styles = Object.create(null);
 	var changes = results[index].changes;
 
 	for (var i = 0; i < changes.length; i++)
 	{
-		if (changes[i].geometry !== undefined && changes[i].parent == null)
+		if (changes[i].parent == null)
 		{
-			geometries[changes[i].id] = changes[i].geometry;
+			if (changes[i].geometry !== undefined)
+			{
+				geometries[changes[i].id] = changes[i].geometry;
+			}
+
+			if (changes[i].style !== undefined)
+			{
+				styles[changes[i].id] = changes[i].style;
+			}
 		}
 	}
 
@@ -1269,10 +1389,37 @@ TidyWindow.prototype.preview = function(index)
 		}
 	}
 
+	// The cells that any result changes get the style of this result or the
+	// style they had before the first result
+	var entries = [];
+
+	for (var id in this.baseStyles)
+	{
+		var cell = model.getCell(id);
+		var style = (id in styles) ? styles[id] : this.baseStyles[id];
+
+		if (cell != null && style != model.getStyle(cell))
+		{
+			entries.push({cell: cell, style: style});
+
+			if (dict.get(cell) == null)
+			{
+				cells.push(cell);
+			}
+		}
+	}
+
 	if (cells.length > 0)
 	{
 		this.previewCells = cells;
-		this.repaint(cells, dict);
+		this.previewStyled = [];
+
+		for (var i = 0; i < entries.length; i++)
+		{
+			this.previewStyled.push(entries[i].cell);
+		}
+
+		this.repaint(cells, dict, entries);
 	}
 
 	this.showPreviewBar(index);
@@ -1343,8 +1490,10 @@ TidyWindow.prototype.clearPreview = function()
 	if (this.previewCells != null)
 	{
 		var cells = this.previewCells;
+		var styled = this.previewStyled;
 		this.previewCells = null;
-		this.repaint(cells, null);
+		this.previewStyled = null;
+		this.repaint(cells, null, null, styled);
 	}
 
 	if (this.previewStyleCells != null)
@@ -1536,16 +1685,38 @@ TidyWindow.prototype.repaintStyles = function(cells, entries, rules)
 
 /**
  * Validates the given cells with the given preview geometries or with the
- * geometries of the model if null.
+ * geometries of the model if null, and with the given optional styles
+ * ({cell, style}, see repaintStyles), which are those of the model again
+ * after the validation. The styles of the cells in the given optional array
+ * of cells that had preview styles are computed again.
  */
-TidyWindow.prototype.repaint = function(cells, dict)
+TidyWindow.prototype.repaint = function(cells, dict, entries, restyled)
 {
 	var graph = this.ui.editor.graph;
 	var view = graph.view;
 	var previous = graph.previewGeometries;
+	var styled = (restyled != null) ? restyled.slice() : [];
+	var saved = [];
 
 	try
 	{
+		for (var i = 0; entries != null && i < entries.length; i++)
+		{
+			saved.push(entries[i].cell.style);
+			entries[i].cell.style = entries[i].style;
+			styled.push(entries[i].cell);
+		}
+
+		for (var i = 0; i < styled.length; i++)
+		{
+			var state = view.getState(styled[i]);
+
+			if (state != null)
+			{
+				state.invalidStyle = true;
+			}
+		}
+
 		for (var i = 0; i < cells.length; i++)
 		{
 			if (graph.model.contains(cells[i]))
@@ -1563,6 +1734,11 @@ TidyWindow.prototype.repaint = function(cells, dict)
 	}
 	finally
 	{
+		for (var i = 0; i < saved.length; i++)
+		{
+			entries[i].cell.style = saved[i];
+		}
+
 		graph.previewGeometries = previous;
 	}
 };
@@ -2002,6 +2178,8 @@ TidyWindow.prototype.createThumbnail = function(result, index, count)
 			}
 			else
 			{
+				// The picture is on the canvas above the sheet
+				this.showDiagram();
 				this.preview(index);
 			}
 
@@ -2276,7 +2454,13 @@ TidyWindow.prototype.cleanup = function()
 		this.resizeListener = null;
 	}
 
-	if (this.container != null && this.container.parentNode != null)
+	if (this.frame != null)
+	{
+		// The Format panel shows again and the diagram gets the focus if it
+		// was in the panel, as with Arrange my diagram
+		this.frame.detach();
+	}
+	else if (this.container != null && this.container.parentNode != null)
 	{
 		var focused = this.container.contains(document.activeElement);
 		this.container.parentNode.removeChild(this.container);

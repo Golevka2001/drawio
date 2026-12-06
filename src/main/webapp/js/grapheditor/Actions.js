@@ -376,21 +376,28 @@ Actions.prototype.init = function()
 		}
 	}, null, null,  Editor.altKey + '+' + Editor.shiftKey + '+E');
 	
+	// Delete, Delete All and Delete Labels change nothing while the graph is
+	// disabled (eg. a locked diagram), also from a stale button or menu item:
+	// a patch of the file locks it without updating the actions, and a
+	// selection may start during the lock (jgraph/drawio#5865)
 	function deleteCells(includeEdges)
 	{
-		// Cancels interactive operations
-		graph.escape();
-		var select = graph.deleteCells(graph.getDeletableCells(graph.getSelectionCells()), includeEdges);
-		
-		if (select != null)
+		if (graph.isEnabled())
 		{
-			graph.setSelectionCells(select);
+			// Cancels interactive operations
+			graph.escape();
+			var select = graph.deleteCells(graph.getDeletableCells(graph.getSelectionCells()), includeEdges);
+
+			if (select != null)
+			{
+				graph.setSelectionCells(select);
+			}
 		}
 	};
 
 	function deleteLabels()
 	{
-		if (!graph.isSelectionEmpty())
+		if (graph.isEnabled() && !graph.isSelectionEmpty())
 		{
 			graph.getModel().beginUpdate();
 			try
@@ -444,11 +451,13 @@ Actions.prototype.init = function()
 			ui.handleError(e);
 		}
 	}, null, null, Editor.ctrlKey + '+D');
+	// Merge and Unmerge change nothing while the graph is disabled, also from
+	// a stale Table button after a patch that locks the file (jgraph/drawio#5865)
 	this.put('mergeCells', new Action('merge', function()
 	{
 		var ss = ui.getSelectionState();
 
-		if (ss.mergeCell != null)
+		if (graph.isEnabled() && ss.mergeCell != null)
 		{
 			graph.getModel().beginUpdate();
 			try
@@ -466,7 +475,7 @@ Actions.prototype.init = function()
 	{
 		var ss = ui.getSelectionState();
 
-		if (ss.cells.length > 0)
+		if (graph.isEnabled() && ss.cells.length > 0)
 		{
 			graph.getModel().beginUpdate();
 			try
@@ -1361,14 +1370,31 @@ Actions.prototype.init = function()
 	action.setToggleAction(true);
 	action.setSelectedCallback(function() { return Graph.zoomWheel; });
 
-	// The Hand tool where it is offered (EditorUi.isHandToolEnabled): a drag
-	// pans and the mouse changes nothing (see EditorUi.setPanMode)
+	// The Hand tool where it is offered (EditorUi.isHandToolEnabled, Simple
+	// and Fusion): a drag pans and the mouse changes nothing (see
+	// EditorUi.setPanMode; the app makes Fusion's Read-only of the window,
+	// diagramly/EditorUi.js)
 	action = this.addAction('handTool', function()
 	{
 		ui.setPanMode(!ui.isPanMode());
 	}, null, null, 'H');
 	action.setToggleAction(true);
 	action.setSelectedCallback(function() { return ui.isPanMode(); });
+	action.isEnabled = function() { return ui.isHandToolEnabled(); };
+
+	// Select next to the Hand tool where it is offered: it leaves the Hand
+	// tool and ends drawing, as Select of the tool pill of Fusion and of the
+	// top bar of Simple do, with the key V of other editors (the driver, 25
+	// November 2026: Interact showed H and Select no key; see
+	// EditorUi.createKeyHandler). On while neither the Hand tool nor a tool
+	// of Draw is on.
+	action = this.put('selectTool', new Action('select', function()
+	{
+		ui.setPanMode(false);
+		ui.stopDrawing();
+	}, null, null, 'V'));
+	action.setToggleAction(true);
+	action.setSelectedCallback(function() { return !ui.isPanMode() && !ui.isDrawing(); });
 	action.isEnabled = function() { return ui.isHandToolEnabled(); };
 
 	action = this.addAction('collapseExpand', function()

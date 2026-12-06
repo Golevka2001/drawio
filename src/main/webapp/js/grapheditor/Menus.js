@@ -360,10 +360,12 @@ Menus.prototype.init = function()
 		var ss = this.editorUi.getSelectionState();
 		var enabled = ss.vertices.length > 1;
 
-		// Disabled items say why (see getDisabledReason)
-		var addAlign = mxUtils.bind(this, function(key, align)
+		// Disabled items say why (see getDisabledReason). The items are the
+		// actions Align Left, ... under the words of this menu (setItemAction)
+		var addAlign = mxUtils.bind(this, function(key, align, action)
 		{
 			var item = menu.addItem(mxResources.get(key), null, function() { graph.alignCells(align); }, parent, null, enabled);
+			this.setItemAction(item, action, key);
 
 			if (!enabled && item != null)
 			{
@@ -372,19 +374,22 @@ Menus.prototype.init = function()
 			}
 		});
 
-		addAlign('leftAlign', mxConstants.ALIGN_LEFT);
-		addAlign('center', mxConstants.ALIGN_CENTER);
-		addAlign('rightAlign', mxConstants.ALIGN_RIGHT);
+		addAlign('leftAlign', mxConstants.ALIGN_LEFT, 'alignCellsLeft');
+		addAlign('center', mxConstants.ALIGN_CENTER, 'alignCellsCenter');
+		addAlign('rightAlign', mxConstants.ALIGN_RIGHT, 'alignCellsRight');
 		menu.addSeparator(parent);
-		addAlign('topAlign', mxConstants.ALIGN_TOP);
-		addAlign('middle', mxConstants.ALIGN_MIDDLE);
-		addAlign('bottomAlign', mxConstants.ALIGN_BOTTOM);
+		addAlign('topAlign', mxConstants.ALIGN_TOP, 'alignCellsTop');
+		addAlign('middle', mxConstants.ALIGN_MIDDLE, 'alignCellsMiddle');
+		addAlign('bottomAlign', mxConstants.ALIGN_BOTTOM, 'alignCellsBottom');
 		this.addMenuItems(menu, ['-', 'snapToGrid'], parent);
 	})));
 	this.put('distribute', new Menu(mxUtils.bind(this, function(menu, parent)
 	{
-		menu.addItem(mxResources.get('horizontal'), null, function() { graph.distributeCells(true); }, parent);
-		menu.addItem(mxResources.get('vertical'), null, function() { graph.distributeCells(false); }, parent);
+		// The actions Distribute Horizontally and Vertically (setItemAction)
+		this.setItemAction(menu.addItem(mxResources.get('horizontal'), null,
+			function() { graph.distributeCells(true); }, parent), 'distributeHorizontal', 'horizontal');
+		this.setItemAction(menu.addItem(mxResources.get('vertical'), null,
+			function() { graph.distributeCells(false); }, parent), 'distributeVertical', 'vertical');
 		menu.addSeparator(parent);
 		this.addSubmenu('distributeSpacing', menu, parent, mxResources.get('spacing'));
 	})));
@@ -639,6 +644,21 @@ Menus.prototype.addInsertTableCellItem = function(menu, parent)
 	var showCols = isTable;
 	var showRows = isTable;
 
+	// The items for rows and columns change nothing while the graph is
+	// disabled (eg. a locked diagram), also in a menu shown before the lock or
+	// from a stale Table button after a patch that locks the file
+	// (jgraph/drawio#5865)
+	var addItem = function(label, image, funct)
+	{
+		return menu.addItem(label, image, function()
+		{
+			if (graph.isEnabled())
+			{
+				funct.apply(this, arguments);
+			}
+		});
+	};
+
 	if (isStack)
 	{
 		var style = (graph.isStack(cell)) ? style :
@@ -652,6 +672,14 @@ Menus.prototype.addInsertTableCellItem = function(menu, parent)
 	{
 		this.addInsertTableItem(menu, mxUtils.bind(this, function(evt, rows, cols, title, container)
 		{
+			// Inserts nothing where Insert is disabled (updateActionStates): a
+			// menu shown before the graph was disabled (eg. a locked diagram) or
+			// a stale Table button over a locked layer (jgraph/drawio#5865)
+			if (!graph.isEnabled() || graph.isCellLocked(graph.getDefaultParent()))
+			{
+				return;
+			}
+
 			var table = (container || mxEvent.isControlDown(evt) || mxEvent.isMetaDown(evt)) ?
 				graph.createCrossFunctionalSwimlane(rows, cols, null, null,
 					(title || mxEvent.isShiftDown(evt)) ? 'Cross-Functional Flowchart' : null) :
@@ -684,7 +712,7 @@ Menus.prototype.addInsertTableCellItem = function(menu, parent)
 	{
 		if (showCols)
 		{
-			var elt = menu.addItem(mxResources.get('insertColumnBefore'), Editor.addColumnLeftImage, mxUtils.bind(this, function()
+			var elt = addItem(mxResources.get('insertColumnBefore'), Editor.addColumnLeftImage, mxUtils.bind(this, function()
 			{
 				try
 				{
@@ -704,7 +732,7 @@ Menus.prototype.addInsertTableCellItem = function(menu, parent)
 			}));
 			elt.setAttribute('title', mxResources.get('insertColumnBefore'));
 			
-			elt = menu.addItem(mxResources.get('insertColumnAfter'), Editor.addColumnRightImage, mxUtils.bind(this, function()
+			elt = addItem(mxResources.get('insertColumnAfter'), Editor.addColumnRightImage, mxUtils.bind(this, function()
 			{	
 				try
 				{
@@ -724,7 +752,7 @@ Menus.prototype.addInsertTableCellItem = function(menu, parent)
 			}));
 			elt.setAttribute('title', mxResources.get('insertColumnAfter'));
 
-			elt = menu.addItem(mxResources.get('deleteColumn'), Editor.removeColumnImage, mxUtils.bind(this, function()
+			elt = addItem(mxResources.get('deleteColumn'), Editor.removeColumnImage, mxUtils.bind(this, function()
 			{
 				if (cell != null)
 				{
@@ -750,7 +778,7 @@ Menus.prototype.addInsertTableCellItem = function(menu, parent)
 		
 		if (showRows)
 		{
-			elt = menu.addItem(mxResources.get('insertRowBefore'), Editor.addRowAboveImage, mxUtils.bind(this, function()
+			elt = addItem(mxResources.get('insertRowBefore'), Editor.addRowAboveImage, mxUtils.bind(this, function()
 			{
 				try
 				{
@@ -770,7 +798,7 @@ Menus.prototype.addInsertTableCellItem = function(menu, parent)
 			}));
 			elt.setAttribute('title', mxResources.get('insertRowBefore'));
 
-			elt = menu.addItem(mxResources.get('insertRowAfter'), Editor.addRowBelowImage, mxUtils.bind(this, function()
+			elt = addItem(mxResources.get('insertRowAfter'), Editor.addRowBelowImage, mxUtils.bind(this, function()
 			{
 				try
 				{
@@ -790,7 +818,7 @@ Menus.prototype.addInsertTableCellItem = function(menu, parent)
 			}));
 			elt.setAttribute('title', mxResources.get('insertRowAfter'));
 
-			elt = menu.addItem(mxResources.get('deleteRow'), Editor.removeRowImage, mxUtils.bind(this, function()
+			elt = addItem(mxResources.get('deleteRow'), Editor.removeRowImage, mxUtils.bind(this, function()
 			{
 				try
 				{
@@ -1587,6 +1615,29 @@ Menus.prototype.addMenuItem = function(menu, key, parent, trigger, sprite, label
 };
 
 /**
+ * Marks the given item as an item of the action with the given name that it
+ * runs under other words, eg. Left Align of Arrange › Align for the action
+ * Align Left, so the omnibox offers the action once, with the path of the
+ * item and its label as a keyword (Omnibox.recordMenus). The item is null if
+ * it is hidden. The optional labelKey is the resource key of the label of the
+ * item, whose English text is a keyword too: a translated label may be the
+ * text of several keys (Center and Middle of Arrange › Align are both Orta in
+ * Turkish), so the omnibox only guesses the key of a label without it.
+ */
+Menus.prototype.setItemAction = function(item, name, labelKey)
+{
+	if (item != null)
+	{
+		item.omniboxAction = name;
+
+		if (labelKey != null)
+		{
+			item.omniboxLabelKey = labelKey;
+		}
+	}
+};
+
+/**
  * Adds a checkmark to the given menuitem.
  */
 Menus.prototype.addShortcut = function(item, action, asTooltip)
@@ -2107,28 +2158,36 @@ Menus.prototype.menuCreated = function(menu, elt, className)
 
 		Menus.addElementListener(menu, 'stateChanged', elt, function(item)
 		{
-			item.enabled = menu.enabled;
-			item.setAttribute('aria-disabled', (menu.enabled) ? 'false' : 'true');
-
-			if (!menu.enabled)
-			{
-				item.className = className + ' mxDisabled';
-
-				if (document.documentMode == 8)
-				{
-					item.style.color = '#c3c3c3';
-				}
-			}
-			else
-			{
-				item.className = className;
-
-				if (document.documentMode == 8)
-				{
-					item.style.color = '';
-				}
-			}
+			Menus.setElementEnabled(item, menu.enabled, className);
 		});
+	}
+};
+
+/**
+ * Shows the given element of a menu enabled or disabled (see menuCreated).
+ */
+Menus.setElementEnabled = function(item, enabled, className)
+{
+	item.enabled = enabled;
+	item.setAttribute('aria-disabled', (enabled) ? 'false' : 'true');
+
+	if (!enabled)
+	{
+		item.className = className + ' mxDisabled';
+
+		if (document.documentMode == 8)
+		{
+			item.style.color = '#c3c3c3';
+		}
+	}
+	else
+	{
+		item.className = className;
+
+		if (document.documentMode == 8)
+		{
+			item.style.color = '';
+		}
 	}
 };
 

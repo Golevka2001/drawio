@@ -94,6 +94,9 @@ EditorUi.initMinimalTheme = function()
 				ui.formatElt.classList.add('geFormatContainer');
 				var format = ui.createFormat(ui.formatElt);
 				format.init();
+
+				// Refreshed where the element is shown again (PanelHost.js)
+				ui.formatEltFormat = format;
 				ui.formatElt.style.border = 'none';
 				ui.formatElt.style.width = '240px';
 				ui.formatElt.style.borderLeftWidth = '1px';
@@ -277,6 +280,20 @@ EditorUi.initMinimalTheme = function()
     // Overridden to toggle window instead
     EditorUi.prototype.toggleFormatPanel = function(visible)
     {
+        // A panel in the place of the Format window (Generate in the free
+        // column, see PanelHost.js) closes, which shows the window again if
+        // the panel hid it; the toggle shows the window if it was closed
+        if (visible == null && typeof this.isSidePanelInColumn === 'function' &&
+            this.isSidePanelInColumn())
+        {
+            this.hideSidePanel();
+
+            if (this.isFormatPanelVisible())
+            {
+                return;
+            }
+        }
+
         if (this.formatWindow != null)
         {
         	this.formatWindow.window.setVisible((visible != null) ?
@@ -650,6 +667,17 @@ EditorUi.initMinimalTheme = function()
 		{
 			updateTabContainer.apply(this, arguments);
 			ui.tabContainer.appendChild(zoomElt);
+
+			// The zoom takes room from the tabs: the arrows and the tab of
+			// the current page entirely in view follow it (see Pages.js),
+			// and the tab that the focus went back to stays in view
+			ui.checkTabScrollerOverflow();
+
+			if (ui.currentPage != null)
+			{
+				ui.scrollToPage(ui.currentPage, true);
+				ui.scrollFocusedTabIntoView();
+			}
 		};
 
 		var insertImage = Editor.addBoxImage;
