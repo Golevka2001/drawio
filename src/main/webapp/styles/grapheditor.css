@@ -8027,6 +8027,21 @@ button.gePluginsDelete:focus-visible {
 	margin: 0 0 4px;
 }
 
+/* The keys that the organization manages: all of them, wrapped in the
+   width of the titles, which the note does not widen (width 0), up to a
+   tenth of the height of the window (at least one line), so that a large
+   policy leaves the settings their room: there the note scrolls and takes
+   the focus (showConfigurationEditorDialog) */
+.geCfgTitles > .geCfgManaged {
+	width: 0;
+	min-width: 100%;
+	max-height: 10vh;
+	max-height: max(1lh, 10vh);
+	overflow-x: hidden;
+	overflow-y: auto;
+	overflow-wrap: anywhere;
+}
+
 .geCfgView {
 	display: flex;
 	grid-column: 3;
@@ -8210,7 +8225,8 @@ button.geCfgCategory.geCfgOn {
 
 /* Focus rings as outlines inside of the controls, also in dark mode */
 .geCfg :is(button, select, input, textarea, a, img):focus-visible,
-.geCfg .geConfigEditor :is(button, select, input, textarea):focus-visible {
+.geCfg .geConfigEditor :is(button, select, input, textarea):focus-visible,
+.geCfg .geCfgManaged:focus-visible {
 	outline: 2px solid var(--cfg-accent);
 	outline-offset: -2px;
 	box-shadow: none;
@@ -9798,6 +9814,14 @@ button.geLayoutTile.geLayoutTileSuggested {
 
 .geLayoutSegments > .geLayoutSegment + .geLayoutSegment {
 	border-left: 1px solid light-dark(var(--field-border-color), var(--dark-field-border-color));
+}
+
+/* Square where segments of a joined group meet (the group rounds the outer
+   corners): the radius of every button of the editor let the background
+   show through as a shade at the edge of the chosen segment (Kym, 1 December
+   2026). Groups of separate buttons set their own radius below */
+.geLayoutSegments > .geLayoutSegment {
+	border-radius: 0;
 }
 
 .geLayoutSegment[aria-pressed="true"],

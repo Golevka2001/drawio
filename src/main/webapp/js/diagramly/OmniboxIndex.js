@@ -982,5 +982,5 @@ Omnibox.englishResources = {
 	"optimize": "Optimize",
 	"svgSizeEstimating": "Estimating the size...",
 	"svgSizeUnknown": "Size unknown",
-	"augmentedSvg": "Store images once"
+	"managedByOrganization": "Managed by your organization"
 };

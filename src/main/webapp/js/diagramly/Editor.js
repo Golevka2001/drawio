@@ -66,6 +66,10 @@
 	// icons (lines of 1.125 px from 2.5 to 21.5 px of the 24 px button): the Layout
 	// menu of the top bar of Simple (simpleLayoutElt in SimpleClassic.js)
 	Editor.thinLayoutImage = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGhlaWdodD0iNDgiIHdpZHRoPSI0OCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS13aWR0aD0iMS4xMjUiPjxyZWN0IHg9IjMuMDUiIHk9IjkuNyIgd2lkdGg9IjUuNTUiIGhlaWdodD0iNC42Ii8+PHJlY3QgeD0iMTUuNCIgeT0iNC45NSIgd2lkdGg9IjUuNTUiIGhlaWdodD0iNC42Ii8+PHJlY3QgeD0iMTUuNCIgeT0iMTQuNDUiIHdpZHRoPSI1LjU1IiBoZWlnaHQ9IjQuNiIvPjxwYXRoIGQ9Ik04LjYgMTJIMTJNMTUuNCA3LjI1SDEyVjE2Ljc1SDE1LjQiLz48L3N2Zz4=';
+	// Four rounded squares in the box and the weight of the thin icons: the
+	// Pages button of the top bar of Simple without the page tabs, which opens
+	// the page overview (createSimplePagesButton in SimpleClassic.js)
+	Editor.thinPagesImage = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGhlaWdodD0iNDgiIHdpZHRoPSI0OCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS13aWR0aD0iMS4xMjUiPjxyZWN0IHg9IjMuNSIgeT0iMy41IiB3aWR0aD0iNyIgaGVpZ2h0PSI3IiByeD0iMS4zIi8+PHJlY3QgeD0iMTMuNSIgeT0iMy41IiB3aWR0aD0iNyIgaGVpZ2h0PSI3IiByeD0iMS4zIi8+PHJlY3QgeD0iMy41IiB5PSIxMy41IiB3aWR0aD0iNyIgaGVpZ2h0PSI3IiByeD0iMS4zIi8+PHJlY3QgeD0iMTMuNSIgeT0iMTMuNSIgd2lkdGg9IjciIGhlaWdodD0iNyIgcng9IjEuMyIvPjwvc3ZnPg==';
 	Editor.thinDataImage = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGhlaWdodD0iNDgiIHdpZHRoPSI0OCI+PHBhdGggZD0iTTI4Ljg1IDM5LjF2LTIuMjVIMzRxMS4yIDAgMi4wMjUtLjgyNVQzNi44NSAzNHYtNC45cTAtMS43NSAxLjA3NS0zLjEyNXQyLjcyNS0xLjgyNXYtLjNxLTEuNjUtLjQ1LTIuNzI1LTEuODI1UTM2Ljg1IDIwLjY1IDM2Ljg1IDE4LjlWMTRxMC0xLjItLjgyNS0yLjAyNVQzNCAxMS4xNWgtNS4xNVY4LjlIMzRxMi4xNSAwIDMuNjI1IDEuNVQzOS4xIDE0djQuOXEwIDEuMjUuODUgMi4wNzUuODUuODI1IDIuMS44MjVoLjg1djQuNGgtLjg1cS0xLjI1IDAtMi4xLjgyNS0uODUuODI1LS44NSAyLjA3NVYzNHEwIDIuMS0xLjUgMy42VDM0IDM5LjFaTTE0IDM5LjFxLTIuMTUgMC0zLjYyNS0xLjVUOC45IDM0di00LjlxMC0xLjI1LS44NS0yLjA3NS0uODUtLjgyNS0yLjEtLjgyNUg1LjF2LTQuNGguODVxMS4yNSAwIDIuMS0uODI1Ljg1LS44MjUuODUtMi4wNzVWMTRxMC0yLjEgMS41LTMuNlQxNCA4LjloNS4xNXYyLjI1SDE0cS0xLjIgMC0yLjAyNS44MjVUMTEuMTUgMTR2NC45cTAgMS43NS0xLjA3NSAzLjEyNVQ3LjM1IDIzLjg1di4zcTEuNjUuNDUgMi43MjUgMS44MjVRMTEuMTUgMjcuMzUgMTEuMTUgMjkuMVYzNHEwIDEuMi44MjUgMi4wMjVUMTQgMzYuODVoNS4xNXYyLjI1WiIvPjwvc3ZnPg==';
 	Editor.thinExpandImage = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGhlaWdodD0iNDgiIHdpZHRoPSI0OCI+PHBhdGggZD0iTTI0IDMwLjEgMTIuNyAxOC43NWwxLjYtMS42IDkuNyA5LjcgOS43LTkuNyAxLjYgMS42NVoiLz48L3N2Zz4=';
 	Editor.thinGridImage = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgLTk2MCA5NjAgOTYwIiB3aWR0aD0iNDgiPjxwYXRoIGQ9Ik0yMjMuMjkxLTE1NC41cS0yOS4xMTcgMC00OC45NTQtMTkuODM3VDE1NC41LTIyMy4yOTFxMC0yOS4xMTggMTkuODM3LTQ4LjkxM1ExOTQuMTc0LTI5MiAyMjMuMjkxLTI5MnEyOS4xMTggMCA0OC45MTMgMTkuNzk2UTI5Mi0yNTIuNDA5IDI5Mi0yMjMuMjkxcTAgMjkuMTE3LTE5Ljc5NiA0OC45NTQtMTkuNzk1IDE5LjgzNy00OC45MTMgMTkuODM3Wm0yNTYuOCAwcS0yOS4wNDggMC00OC44ODUtMTkuODM3LTE5LjgzNi0xOS44MzctMTkuODM2LTQ4Ljk1NCAwLTI5LjExOCAxOS43NDUtNDguOTEzUTQ1MC44NjEtMjkyIDQ3OS45MDktMjkydDQ4Ljg4NSAxOS43OTZxMTkuODM2IDE5Ljc5NSAxOS44MzYgNDguOTEzIDAgMjkuMTE3LTE5Ljc0NSA0OC45NTQtMTkuNzQ2IDE5LjgzNy00OC43OTQgMTkuODM3Wm0yNTYuNjE4IDBxLTI5LjExOCAwLTQ4LjkxMy0xOS44MzdRNjY4LTE5NC4xNzQgNjY4LTIyMy4yOTFxMC0yOS4xMTggMTkuNzk2LTQ4LjkxM1E3MDcuNTkxLTI5MiA3MzYuNzA5LTI5MnEyOS4xMTcgMCA0OC45NTQgMTkuNzk2IDE5LjgzNyAxOS43OTUgMTkuODM3IDQ4LjkxMyAwIDI5LjExNy0xOS44MzcgNDguOTU0VDczNi43MDktMTU0LjVaTTIyMy4yOTEtNDExLjM3cS0yOS4xMTcgMC00OC45NTQtMTkuNzQ1LTE5LjgzNy0xOS43NDYtMTkuODM3LTQ4Ljc5NHQxOS44MzctNDguODg1cTE5LjgzNy0xOS44MzYgNDguOTU0LTE5LjgzNiAyOS4xMTggMCA0OC45MTMgMTkuNzQ1UTI5Mi01MDkuMTM5IDI5Mi00ODAuMDkxdC0xOS43OTYgNDguODg1cS0xOS43OTUgMTkuODM2LTQ4LjkxMyAxOS44MzZabTI1Ni44IDBxLTI5LjA0OCAwLTQ4Ljg4NS0xOS43NDUtMTkuODM2LTE5Ljc0Ni0xOS44MzYtNDguNzk0dDE5Ljc0NS00OC44ODVxMTkuNzQ2LTE5LjgzNiA0OC43OTQtMTkuODM2dDQ4Ljg4NSAxOS43NDVxMTkuODM2IDE5Ljc0NiAxOS44MzYgNDguNzk0dC0xOS43NDUgNDguODg1cS0xOS43NDYgMTkuODM2LTQ4Ljc5NCAxOS44MzZabTI1Ni42MTggMHEtMjkuMTE4IDAtNDguOTEzLTE5Ljc0NVE2NjgtNDUwLjg2MSA2NjgtNDc5LjkwOXQxOS43OTYtNDguODg1cTE5Ljc5NS0xOS44MzYgNDguOTEzLTE5LjgzNiAyOS4xMTcgMCA0OC45NTQgMTkuNzQ1IDE5LjgzNyAxOS43NDYgMTkuODM3IDQ4Ljc5NHQtMTkuODM3IDQ4Ljg4NXEtMTkuODM3IDE5LjgzNi00OC45NTQgMTkuODM2Wk0yMjMuMjkxLTY2OHEtMjkuMTE3IDAtNDguOTU0LTE5Ljc5Ni0xOS44MzctMTkuNzk1LTE5LjgzNy00OC45MTMgMC0yOS4xMTcgMTkuODM3LTQ4Ljk1NHQ0OC45NTQtMTkuODM3cTI5LjExOCAwIDQ4LjkxMyAxOS44MzdRMjkyLTc2NS44MjYgMjkyLTczNi43MDlxMCAyOS4xMTgtMTkuNzk2IDQ4LjkxM1EyNTIuNDA5LTY2OCAyMjMuMjkxLTY2OFptMjU2LjggMHEtMjkuMDQ4IDAtNDguODg1LTE5Ljc5Ni0xOS44MzYtMTkuNzk1LTE5LjgzNi00OC45MTMgMC0yOS4xMTcgMTkuNzQ1LTQ4Ljk1NCAxOS43NDYtMTkuODM3IDQ4Ljc5NC0xOS44Mzd0NDguODg1IDE5LjgzN3ExOS44MzYgMTkuODM3IDE5LjgzNiA0OC45NTQgMCAyOS4xMTgtMTkuNzQ1IDQ4LjkxM1E1MDkuMTM5LTY2OCA0ODAuMDkxLTY2OFptMjU2LjYxOCAwcS0yOS4xMTggMC00OC45MTMtMTkuNzk2UTY2OC03MDcuNTkxIDY2OC03MzYuNzA5cTAtMjkuMTE3IDE5Ljc5Ni00OC45NTQgMTkuNzk1LTE5LjgzNyA0OC45MTMtMTkuODM3IDI5LjExNyAwIDQ4Ljk1NCAxOS44Mzd0MTkuODM3IDQ4Ljk1NHEwIDI5LjExOC0xOS44MzcgNDguOTEzUTc2NS44MjYtNjY4IDczNi43MDktNjY4WiIvPjwvc3ZnPg==';
@@ -1253,8 +1257,9 @@
 		// The adaptive grid of the canvas (mxGraphView.isAdaptiveGrid below,
 		// variant C of Fusion, #1708): crisp lines of one pixel, at 100 % only
 		// the major lines, the lines between them fading in from 100 to 200 %,
-		// the major lines doubled when zoomed out, the PNG export at the grid of
-		// its scale; on in Fusion on every platform, off in Classic, Simple,
+		// the major lines doubled when zoomed out, for the canvas only (every
+		// export draws the grid of Classic, jgraph/drawio-desktop#2617); on in
+		// Fusion on every platform, off in Classic, Simple,
 		// Sketch, Minimal and Atlas, which keep their grid unless the URL or the
 		// configuration turn it on (the driver, 27 November 2026: "die neue
 		// grid-rendering option im fusion theme, ist das ein config switch, so
@@ -1263,18 +1268,6 @@
 		// draws Classic's defaults in its colors, also with the row off)
 		adaptiveGrid: {url: 'adaptiveGrid', config: 'adaptiveGrid',
 			kennedy: false, simple: false, fusion: true},
-		// The option Store images once of Export as SVG, which writes an
-		// augmented SVG (.drawiox.svg, Graph.addAugmentedSvgData), a new file
-		// format whose copy of the diagram shares the images of the SVG:
-		// off in every theme and on every platform, so that only the URL
-		// (augmentedSvg=1) or the configuration (enableAugmentedSvg) offer it
-		// while the versions that read it spread (draw.io before this format
-		// opens such a file as a picture). Every version with this row reads
-		// augmented SVGs and saves a file with that extension in its format,
-		// whatever the switch says
-		augmentedSvg: {url: 'augmentedSvg', config: 'enableAugmentedSvg',
-			kennedy: false, simple: false, fusion: false, sketch: false, min: false,
-			atlas: false, publicBuild: 'optIn'},
 		// About draw.io as the version at the end of the Help menu, one dialog
 		// for every theme with the line of the update of the online app
 		// (EditorUi.showAboutDialog in MessageTemplate.js; the driver, 1
@@ -1578,16 +1571,6 @@
 	Editor.isExportDialogEnabled = function()
 	{
 		return Editor.isFeatureEnabled('exportDialog');
-	};
-
-	/**
-	 * Returns true if Export as SVG offers Store images once, which writes an
-	 * augmented SVG (see Graph.addAugmentedSvgData): the feature augmentedSvg
-	 * of Editor.featureDefaults, off by default.
-	 */
-	Editor.isAugmentedSvgEnabled = function()
-	{
-		return Editor.isFeatureEnabled('augmentedSvg');
 	};
 
 	/**
@@ -4133,8 +4116,7 @@
 		
 		if (node != null && node.nodeName == 'svg')
 		{
-			// The content attribute of editable SVGs, else the XML of augmented SVGs
-			var tmp = Graph.getSvgFileXml(node);
+			var tmp = node.getAttribute('content');
 			
 			if (tmp != null && tmp.charAt(0) != '<' && tmp.charAt(0) != '%')
 			{
@@ -6491,9 +6473,7 @@
 		try
 		{
 			var svgRoot = mxUtils.parseXml(svg).documentElement;
-
-			// The content attribute of editable SVGs, else the XML of augmented SVGs
-			var tmp = Graph.getSvgFileXml(svgRoot);
+			var tmp = svgRoot.getAttribute('content');
 			
 			if (tmp != null)
 			{
@@ -7452,6 +7432,99 @@
 	};
 
 	/**
+	 * Returns true if the given URL, resolved against the page, is an http or
+	 * https URL.
+	 */
+	Editor.isHttpUrl = function(url)
+	{
+		try
+		{
+			var protocol = new URL(url, window.location.href).protocol;
+
+			return protocol == 'http:' || protocol == 'https:';
+		}
+		catch (e)
+		{
+			return false;
+		}
+	};
+
+	/**
+	 * Returns the text of the given answer (an ArrayBuffer) as XMLHttpRequest
+	 * decodes its responseText: by its byte order mark, else the charset of
+	 * the given Content-Type, else for XML types the encoding of the XML
+	 * declaration, else UTF-8. A label that the browser does not know decodes
+	 * as UTF-8.
+	 */
+	Editor.decodeText = function(buffer, contentType)
+	{
+		var bytes = new Uint8Array(buffer);
+		var type = (contentType != null) ? String(contentType) : '';
+		var label = null;
+
+		if (bytes.length >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf)
+		{
+			label = 'utf-8';
+		}
+		else if (bytes.length >= 2 && bytes[0] == 0xfe && bytes[1] == 0xff)
+		{
+			label = 'utf-16be';
+		}
+		else if (bytes.length >= 2 && bytes[0] == 0xff && bytes[1] == 0xfe)
+		{
+			label = 'utf-16le';
+		}
+		else
+		{
+			var charset = /;\s*charset\s*=\s*"?([^";\s]+)/i.exec(type);
+
+			if (charset != null)
+			{
+				label = charset[1];
+			}
+			else if (/^[^;]*[\/+]xml\s*(;|$)/i.test(type))
+			{
+				var decl = /^<\?xml[^>]*?\sencoding\s*=\s*["']([^"']+)["']/.exec(
+					Graph.arrayBufferToString(bytes.subarray(0, 1024)));
+
+				if (decl != null)
+				{
+					label = decl[1];
+				}
+			}
+		}
+
+		try
+		{
+			return new TextDecoder(label || 'utf-8').decode(bytes);
+		}
+		catch (e)
+		{
+			return new TextDecoder('utf-8').decode(bytes);
+		}
+	};
+
+	/**
+	 * Returns true if the given text is an XML document whose root is an SVG
+	 * element, such as the answer for an SVG image.
+	 */
+	Editor.isSvgText = function(text)
+	{
+		try
+		{
+			var doc = mxUtils.parseXml(text);
+			var root = (doc != null) ? doc.documentElement : null;
+
+			return root != null && root.localName == 'svg' &&
+				doc.getElementsByTagName('parsererror').length == 0;
+		}
+		catch (e)
+		{
+			return false;
+		}
+	};
+
+	/**
 	 * Glyphs that Fusion shares with the other themes, as the content of an
 	 * SVG on a 24 px grid (Editor.createGlyphImage): the libraries (books on a
 	 * shelf) and the chevron of Libraries at the bottom of the shapes
@@ -7506,25 +7579,27 @@
 	
 			if (/(\.svg)$/i.test(url) && !forceConvert)
 			{
-				mxUtils.get(url, mxUtils.bind(this, function(req)
+				var svgLoaded = mxUtils.bind(this, function(text)
 				{
 			    	window.clearTimeout(timeoutThread);
 
 					if (acceptResponse)
 					{
-						if (req.getStatus() < 200 || req.getStatus() > 299)
+						// An answer that is not an SVG, such as the page to sign in
+						// of a proxy that wants its cookie, takes the raster
+						// fallback, which sends the cookie but only reads an image
+						if (Editor.isSvgText(text))
 						{
-							svgError();
+							callback(Editor.createSvgDataUri(text));
 						}
 						else
 						{
-							callback(Editor.createSvgDataUri(req.getText()));
+							svgError();
 						}
-
-						
 					}
-				}),
-				mxUtils.bind(this, function()
+				});
+
+				var svgFailed = mxUtils.bind(this, function()
 				{
 			    	window.clearTimeout(timeoutThread);
 
@@ -7532,7 +7607,30 @@
 					{
 						svgError();
 					}
-				}));
+				});
+
+				// The text goes into the export, so an http(s) URL is loaded
+				// without the cookies of this host (see loadUrlWithoutCookies).
+				// Other schemes keep the XHR, which the desktop app limits to
+				// the files of the app (not its loadUrl, which reads any file).
+				if (Editor.isHttpUrl(url))
+				{
+					this.loadUrlWithoutCookies(url, svgLoaded, svgFailed);
+				}
+				else
+				{
+					mxUtils.get(url, function(req)
+					{
+						if (req.getStatus() >= 200 && req.getStatus() <= 299)
+						{
+							svgLoaded(req.getText());
+						}
+						else
+						{
+							svgFailed();
+						}
+					}, svgFailed);
+				}
 			}
 			else
 			{
@@ -8279,6 +8377,117 @@
 	};
 
 	/**
+	 * Loads the given URL as loadUrl does, but never with the cookies of this
+	 * host (GHSA-4q7r-4c32-hxqp). For data whose answer goes into the diagram
+	 * or into an export (images and fonts of an export, the url of a
+	 * descriptor): a page that embeds the editor reads both, and embed mode
+	 * takes any embedder on hosts that are not hosts of the app (self-hosted
+	 * installs, see EditorUi.sameOriginEmbedHosts), so the answer must not
+	 * depend on a sign-in to this host, such as the token renewal of the
+	 * storages. loadUrl sends no cookies to other origins either, so only the
+	 * answers of this host change. The HTTP cache is not used: it would give
+	 * an answer that a request with the cookies stored, such as an image of
+	 * the diagram on the screen. Other schemes than http and https (file:,
+	 * data:, blob:, the local files of the desktop app) have no cookies and
+	 * use loadUrl. success gets the text (see Editor.decodeText), or a data
+	 * URI with dataUriPrefix (default PNG) for binary data (forceBinary, or a
+	 * PNG, JPEG, GIF or PDF URL as in loadUrl).
+	 */
+	Editor.prototype.loadUrlWithoutCookies = function(url, success, error, forceBinary, dataUriPrefix)
+	{
+		if (!Editor.isHttpUrl(url))
+		{
+			this.loadUrl(url, success, error, forceBinary, null, dataUriPrefix);
+		}
+		else
+		{
+			var binary = forceBinary || /(\.png)($|\?)/i.test(url) ||
+				/(\.jpe?g)($|\?)/i.test(url) || /(\.gif)($|\?)/i.test(url) ||
+				/(\.pdf)($|\?)/i.test(url);
+			var controller = new AbortController();
+			var done = false;
+			var thread = null;
+
+			var fail = function(err)
+			{
+				if (!done)
+				{
+					done = true;
+					window.clearTimeout(thread);
+					controller.abort();
+
+					if (error != null)
+					{
+						error(err);
+					}
+				}
+			};
+
+			thread = window.setTimeout(mxUtils.bind(this, function()
+			{
+				fail({code: 'timeout', retry: mxUtils.bind(this, function()
+				{
+					this.loadUrlWithoutCookies(url, success, error, forceBinary, dataUriPrefix);
+				})});
+			}), this.timeout);
+
+			try
+			{
+				fetch(url, {credentials: 'omit', cache: 'no-store',
+					signal: controller.signal}).then(function(res)
+				{
+					if (!res.ok)
+					{
+						throw (res.status == 404) ? {message: mxResources.get('fileNotFound'), code: 404} :
+							{message: mxResources.get('error') + ' ' + res.status, code: res.status};
+					}
+
+					// Text in the charset of the answer, as loadUrl (res.text()
+					// would always decode UTF-8)
+					var type = res.headers.get('Content-Type');
+
+					return (binary) ? res.arrayBuffer() : res.arrayBuffer().then(function(buffer)
+					{
+						return Editor.decodeText(buffer, type);
+					});
+				}).then(function(data)
+				{
+					if (!done)
+					{
+						done = true;
+						window.clearTimeout(thread);
+
+						if (binary)
+						{
+							data = ((dataUriPrefix != null) ? dataUriPrefix : 'data:image/png;base64,') +
+								btoa(Graph.arrayBufferToString(data));
+						}
+
+						// Outside the promise, so that an error in success reaches
+						// window.onerror as with loadUrl, not the error handler
+						if (success != null)
+						{
+							window.setTimeout(function()
+							{
+								success(data);
+							}, 0);
+						}
+					}
+				}, function(e)
+				{
+					// Fetch fails with a TypeError if the host cannot be reached
+					// or the answer of another origin has no CORS headers
+					fail((e != null && e.code != null) ? e : {message: mxResources.get('accessDenied')});
+				});
+			}
+			catch (e)
+			{
+				fail(e);
+			}
+		}
+	};
+
+	/**
 	 * Adds the listener for automatically saving the diagram for local changes.
 	 */
 	Editor.prototype.getErrorMessage = function(req)
@@ -8555,15 +8764,16 @@
 
 						this.mapFontUrl(mime, url, mxUtils.bind(this, function(realMime, realUrl)
 						{
-							// LATER: Remove cache-control header
-							this.loadUrl(realUrl, function(uri)
+							// The font goes into the export, so it is loaded without
+							// the cookies of this host (see loadUrlWithoutCookies)
+							this.loadUrlWithoutCookies(realUrl, function(uri)
 							{
 								fontDone(uri);
 							}, function(err)
 							{
 								// LATER: handle error, keeps external font URL
 								fontDone(url);
-							}, true, null, 'data:' + realMime + ';charset=utf-8;base64,');
+							}, true, 'data:' + realMime + ';charset=utf-8;base64,');
 						}));
                     }
                     else if (typeof cached != 'string')
@@ -9355,6 +9565,38 @@
 	};
 
 	/**
+	 * The most images of the grid that a PNG export draws, with the rows and
+	 * the columns at its edges: at small scales a tile of the grid holds more
+	 * tiles of the pattern, so that the export does not freeze the editor (the
+	 * tile of 40 units is 0.4 px at 1 %, 6.25 million images for 1000 x 1000
+	 * px took 25 s; 65,536 take about a quarter of a second in Chrome).
+	 */
+	Editor.exportGridMaxTiles = 65536;
+
+	/**
+	 * Returns the smallest distance in pixels between the images of the grid
+	 * of a PNG export of w x h pixels at which it draws at most
+	 * exportGridMaxTiles images. Each loop starts at most a tile and half a
+	 * pixel before the edge (the rounded phase of the origin) and draws less
+	 * than (w + 0.5) / d + 2 images at a distance of d, so the rows and the
+	 * columns at the edges count too, which a thin image has as many of as
+	 * tiles inside it (16,384 x 1 px at 0.5 px drew 131,080 images where its
+	 * area allowed 65,536, review of jgraph/drawio-dev#2007). Tolerance: half
+	 * a pixel more on each side (w + 1) for the sums of the loops. 0 if the
+	 * maximum is infinite.
+	 */
+	Editor.getExportGridMinStep = function(w, h)
+	{
+		var max = Math.max(16, Editor.exportGridMaxTiles);
+		var a = w + 1;
+		var b = h + 1;
+
+		// The positive root d of (a / d + 2) * (b / d + 2) = max, in the form
+		// that does not subtract two large numbers in its numerator
+		return a * b / (Math.sqrt((a + b) * (a + b) + (max - 4) * a * b) - (a + b));
+	};
+
+	/**
 	 *
 	 */
 	Editor.prototype.exportToCanvas = function(callback, width, imageCache, background, error, limitHeight,
@@ -9519,15 +9761,27 @@
 						    {
 							    var view = graph.view;
 							    var curViewScale = view.scale;
-								// The tile is drawn at scale 1 and scaled with the image, or
-								// at the scale of the export where the grid depends on the zoom
-								var gridScale = view.getExportGridScale(scale);
-							    view.scale = gridScale; //Reset the scale temporary to generate unscaled grid image which is then scaled
-								var gridImage = btoa(unescape(encodeURIComponent(view.createSvgGrid(view.gridColor))));
+								// The grid of before at scale 1 in the color of the grid as it
+								// is, scaled with the image, in every theme and also where the
+								// editor draws the adaptive grid or the colors of its theme, so
+								// that the export does not depend on the theme of the editor
+								// [jgraph/drawio-desktop#2617]
+							    view.scale = 1; //Reset the scale temporary to generate unscaled grid image which is then scaled
 								// Steps by the size of the tile, which is the grid size if
-								// it is at least minGridSize (the loop ends as it is positive)
-								var tile = view.getGridLineDistance() * view.gridSteps;
-								var phase = tile * scale / gridScale;
+								// it is at least minGridSize (the loop ends as it is positive),
+								// with repeat tiles of the pattern in each direction so that
+								// the loop draws at most exportGridMaxTiles images
+								var tile = view.getGridLineDistance(null, true) * view.gridSteps;
+								var repeat = Math.max(1, Math.ceil(Editor.getExportGridMinStep(w, h) /
+									(tile * scale)));
+								tile *= repeat;
+								// In the colors of the theme of the export, as the background,
+								// not of the system or the editor (the tile is an image of its
+								// own, see createSvgGrid)
+								var gridImage = btoa(unescape(encodeURIComponent(view.createSvgGrid(
+									view.gridColor, null, true, repeat, (theme == 'dark' &&
+									graph.getAdaptiveColors() != 'none') ? 'dark' : 'light'))));
+								var phase = tile * scale;
 								view.scale = curViewScale;
 								gridImage = 'data:image/svg+xml;base64,' + gridImage;
 				                
@@ -9559,17 +9813,9 @@
 										{
 											for (var j = y; j < h; j += phase)
 											{
-												if (gridScale == 1)
-												{
-													ctx.drawImage(background, i / scale, j / scale);
-												}
-												else
-												{
-													// The tile of the scale of the export, one pixel of it
-													// on one pixel of the image (the context is scaled)
-													ctx.drawImage(background, i / scale, j / scale,
-														tile / gridScale, tile / gridScale);
-												}
+												// With the size of the tile, which Firefox would round
+												// (a tile of 40.5 units at 41, gridSize 10.125)
+												ctx.drawImage(background, i / scale, j / scale, tile, tile);
 											}
 										}
 									

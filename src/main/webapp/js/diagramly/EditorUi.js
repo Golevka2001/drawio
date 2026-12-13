@@ -242,7 +242,130 @@
 	 */
 	EditorUi.isElectronApp = window != null && window.process != null &&
 		window.process.versions != null && window.process.versions['electron'] != null;
-	
+
+	/**
+	 * The settings of draw.io Desktop in its company configuration that are not
+	 * keys of the configuration of the editor (the toggles of its menus and
+	 * the updates), see getCompanyManagedKeys.
+	 */
+	EditorUi.companyDesktopKeys = ['enableSpellCheck', 'enableStoreBkp',
+		'isGoogleFontsEnabled', 'autoUpdate', 'disableUpdate'];
+
+	/**
+	 * The key in the browser where draw.io Desktop writes the values of its
+	 * company configuration before the page loads.
+	 */
+	EditorUi.companyConfigurationKey = '.configuration';
+
+	/**
+	 * Returns the values that the company configuration of draw.io Desktop
+	 * enforces (enforced of electron.companyConfig, {defaults, enforced}, of
+	 * its preload, jgraph/drawio-desktop#2461), or null if there are none: in
+	 * the browser, in a desktop app without a company configuration (null) and
+	 * in older desktop apps (undefined). The desktop app has written them into
+	 * the user's configuration already, so only the UI uses them, to show that
+	 * the user cannot change them.
+	 */
+	EditorUi.getCompanyEnforced = function()
+	{
+		try
+		{
+			var company = (EditorUi.isElectronApp && window.electron != null) ?
+				window.electron.companyConfig : null;
+			var enforced = (company != null && typeof company === 'object') ?
+				company.enforced : null;
+
+			return (enforced != null && typeof enforced === 'object' &&
+				!Array.isArray(enforced)) ? enforced : null;
+		}
+		catch (e)
+		{
+			return null;
+		}
+	};
+
+	/**
+	 * Returns true if the company configuration of draw.io Desktop enforces
+	 * the given key (see getCompanyEnforced).
+	 */
+	EditorUi.isCompanyEnforced = function(key)
+	{
+		var enforced = EditorUi.getCompanyEnforced();
+
+		return enforced != null && Object.prototype.hasOwnProperty.call(enforced, key);
+	};
+
+	/**
+	 * Returns the keys of the configuration of the editor that the company
+	 * configuration of draw.io Desktop enforces, without its desktop settings
+	 * (companyDesktopKeys), in their order. Empty if there are none.
+	 */
+	EditorUi.getCompanyManagedKeys = function()
+	{
+		var enforced = EditorUi.getCompanyEnforced();
+		var keys = [];
+
+		if (enforced != null)
+		{
+			for (var key in enforced)
+			{
+				if (Object.prototype.hasOwnProperty.call(enforced, key) &&
+					key != '__proto__' && key != 'constructor' && key != 'prototype' &&
+					mxUtils.indexOf(EditorUi.companyDesktopKeys, key) < 0)
+				{
+					keys.push(key);
+				}
+			}
+		}
+
+		return keys;
+	};
+
+	/**
+	 * Returns the stored values of the keys that the company configuration
+	 * of draw.io Desktop enforces in the configuration that is stored in the
+	 * browser under the given key, as an object (empty if the stored
+	 * configuration has none of them or is no JSON object), or null if the
+	 * key is not the one the desktop app writes them into
+	 * (companyConfigurationKey) or nothing is enforced. The Configuration
+	 * dialog keeps these values on Apply and Reset.
+	 */
+	EditorUi.getCompanyManagedValues = function(key)
+	{
+		var keys = (key == EditorUi.companyConfigurationKey) ?
+			EditorUi.getCompanyManagedKeys() : [];
+
+		if (keys.length == 0)
+		{
+			return null;
+		}
+
+		var result = {};
+
+		try
+		{
+			var value = localStorage.getItem(key);
+			var stored = (value != null) ? JSON.parse(value) : null;
+
+			if (stored != null && typeof stored === 'object' && !Array.isArray(stored))
+			{
+				for (var i = 0; i < keys.length; i++)
+				{
+					if (Object.prototype.hasOwnProperty.call(stored, keys[i]))
+					{
+						result[keys[i]] = stored[keys[i]];
+					}
+				}
+			}
+		}
+		catch (e)
+		{
+			// Invalid JSON keeps nothing
+		}
+
+		return result;
+	};
+
 	/**
 	 * Shortcut for capability check.
 	 */
@@ -600,8 +723,9 @@
 	/**
 	 * Texts in the messages of errors that isInjectedScriptError matches:
 	 * zaloJSV2 is the bridge object of the in-app browser of the Zalo app,
-	 * window.ethereum.selectedAddress is set by the script that the built-in
-	 * browsers of crypto wallet apps evaluate in the page, "Java object
+	 * window.ethereum. is the provider object that the script of the built-in
+	 * browsers of crypto wallet apps evaluates in the page reads and writes
+	 * (selectedAddress, emit and others; the app has no such object), "Java object
 	 * is gone" is what an Android WebView answers when the script of its host
 	 * app calls a native object that the app has already released,
 	 * __firefox__ is the object that the scripts of Firefox for iOS (reader
@@ -609,7 +733,7 @@
 	 * object that the script of an iOS in-app browser expects there, and
 	 * WeixinJSBridge is the bridge object of the WeChat in-app browser.
 	 */
-	EditorUi.injectedScriptErrors = ['zaloJSV2', 'window.ethereum.selectedAddress',
+	EditorUi.injectedScriptErrors = ['zaloJSV2', 'window.ethereum.',
 		'Error invoking postMessage: Java object is gone', '__firefox__',
 		'SCDynimacBridge', 'WeixinJSBridge'];
 
@@ -1573,6 +1697,56 @@
 	 * to fake window.opener or re-dispatch messages.
 	 */
 	EditorUi.prototype.embedMessageSource = null;
+
+	/**
+	 * The hosts of the app, whose cookies hold the refresh tokens of the
+	 * storages: their embed mode takes messages of pages of the same origin
+	 * only (isEmbedMessageOrigin), and bootstrap.js sends other embedders to
+	 * embed.diagrams.net (its mxSameOriginEmbedHosts is the same list,
+	 * test/embed-origin). An export of embed mode fetches the images and
+	 * fonts of the diagram with the host's cookies, so an embedder of another
+	 * origin could read any answer of the host out of the exported SVG, such
+	 * as an access token of /github2 (GHSA-4q7r-4c32-hxqp).
+	 */
+	EditorUi.sameOriginEmbedHosts = ['app.diagrams.net', 'stage.diagrams.net', 'viewer.diagrams.net',
+		'preprod.diagrams.net', 'test.draw.io', 'ac.draw.io', 'aj.draw.io', 'www.draw.io'];
+
+	/**
+	 * Whether the message handlers of embed and client mode and of configure
+	 * take a message of the given origin as it is: on the hosts of the app
+	 * (sameOriginEmbedHosts) one of its own origin, elsewhere
+	 * (embed.diagrams.net, self-hosted installs, the desktop app) one of any
+	 * origin. The check of the source window alone is not enough on those
+	 * hosts: the opener of a popup is the same window after it navigated to a
+	 * page of the host, passed the check of bootstrap.js, and went back.
+	 * Client mode with the XML protocol takes the diagram of another origin
+	 * there through a path of its own (isForeignClientMessage).
+	 */
+	EditorUi.isEmbedMessageOrigin = function(origin)
+	{
+		return mxUtils.indexOf(EditorUi.sameOriginEmbedHosts, window.location.hostname.replace(/\.$/, '')) < 0 ||
+			origin === window.location.origin;
+	};
+
+	/**
+	 * Whether the message handler takes a message of another origin, which
+	 * isEmbedMessageOrigin refuses, as the diagram of client mode with the XML
+	 * protocol (client=1 without embed=1 and proto=json): the Edit buttons of
+	 * the lightbox and the viewers on other origins post it (Editor.editAsNew,
+	 * GraphViewer.showLightbox, Embed.js, the lightbox of HTML and SVG
+	 * exports), and bootstrap.js does not send client mode away. The handler
+	 * then only takes a string that is a diagram (XML, compressed, or a PNG or
+	 * SVG data URI), gives it to the load function and answers nothing: no
+	 * descriptor (whose url loadDescriptor fetches with the host's cookies),
+	 * no import of Visio, Gliffy or Lucid and no load reply (returnbounds=1),
+	 * which would send an answer of the host to the other origin. The JSON
+	 * protocol has export in client mode too.
+	 */
+	EditorUi.isForeignClientMessage = function(origin)
+	{
+		return !EditorUi.isEmbedMessageOrigin(origin) && urlParams['client'] == '1' &&
+			urlParams['embed'] != '1' && urlParams['proto'] != 'json';
+	};
 
 	/**
 	 * Default value for compact mode in file data output.
@@ -2600,7 +2774,10 @@
 	 * Editor.enableAiClipboard (the key enableAiClipboard of the
 	 * configuration, off by default; the driver, 30 November 2026). Each is
 	 * {id, kind, label} with the model of a model. Without a backend there is
-	 * no Generate (the action in Menus.js).
+	 * no Generate (the action in Menus.js). The desktop app has neither
+	 * models (its getAiModels in ElectronApp.js returns none, as its header
+	 * CSP blocks every model) nor the hosted service (isExternalDataComms),
+	 * so Clipboard is its only backend (David, 7 December 2026).
 	 */
 	EditorUi.prototype.getGenerateBackends = function()
 	{
@@ -4731,12 +4908,10 @@
 	 * Returns the file data for the given XML node, which is wrapped in an
 	 * mxfile node if needed. The data is written as HTML or SVG with the
 	 * embedded XML if forced or if the title of the given file has that
-	 * extension, otherwise as XML. An SVG is an augmented SVG if augmented is
-	 * true (eg. a forced SVG of a new file named .drawiox.svg) or if it is not
-	 * forced and the title of the file has that extension.
+	 * extension, otherwise as XML.
 	 */
 	EditorUi.prototype.createFileData = function(node, graph, file, url, forceXml, forceSvg, forceHtml,
-		embeddedCallback, ignoreSelection, compact, uncompressed, scale, border, augmented)
+		embeddedCallback, ignoreSelection, compact, uncompressed, scale, border)
 	{
 		graph = (graph != null) ? graph : this.editor.graph;
 		forceXml = (forceXml != null) ? forceXml : false;
@@ -4889,8 +5064,7 @@
 				{
 					xml = this.getEmbeddedSvg(xml, graph, url, null, embeddedCallback, ignoreSelection,
 						redirect, null, null, props.scale, props.border, null, Editor.svgFileTheme,
-						null, props.embedFonts, null, alt, augmented == true || (!forceSvg &&
-						file != null && Graph.isAugmentedSvgFilename(file.getTitle())));
+						null, props.embedFonts, null, alt);
 				}
 				finally
 				{
@@ -5432,29 +5606,16 @@
 	/**
 	 * Returns the data of the current file, or the given node, as XML, SVG or
 	 * HTML depending on the force flags and the title of the given or current
-	 * file. SVG data is created for the first page. If augmented is true then
-	 * an SVG is an augmented SVG (see createFileData), eg. for a new file whose
-	 * name ends with .drawiox.svg.
+	 * file. SVG data is created for the first page.
 	 */
 	EditorUi.prototype.getFileData = function(forceXml, forceSvg, forceHtml, embeddedCallback,
 		ignoreSelection, currentPage, node, compact, file, uncompressed, resolveReferences,
-		scale, border, augmented)
+		scale, border)
 	{
 		ignoreSelection = (ignoreSelection != null) ? ignoreSelection : true;
 		currentPage = (currentPage != null) ? currentPage : false;
 		uncompressed = (uncompressed != null) ? uncompressed : !Editor.defaultCompressed;
 		var graph = this.editor.graph;
-		var target = (file != null) ? file : this.getCurrentFile();
-
-		// The diagram of an augmented SVG is uncompressed, so that it can
-		// share the images of the SVG (see Graph.addAugmentedSvgData). A forced
-		// SVG (eg. the embed format xmlsvg, whose hosts read the content
-		// attribute) or HTML is written as before (see createFileData).
-		if (!forceXml && !forceHtml && (augmented == true || (!forceSvg &&
-			target != null && Graph.isAugmentedSvgFilename(target.getTitle()))))
-		{
-			uncompressed = true;
-		}
 		
 		// Forces compression of embedded XML
 		if (forceSvg || (!forceXml && file != null && /(\.svg)$/i.test(file.getTitle())))
@@ -5510,7 +5671,7 @@
 
 		var result = this.createFileData(node, graph, file, window.location.href,
 			forceXml, forceSvg, forceHtml, embeddedCallback, ignoreSelection, compact,
-			uncompressed, scale, border, augmented);
+			uncompressed, scale, border);
 		
 		// Removes temporary graph from DOM
 		if (graph != this.editor.graph)
@@ -5966,13 +6127,6 @@
 	{
 		var file = this.getCurrentFile();
 		var basename = (file != null && file.getTitle() != null) ? file.getTitle() : this.defaultFilename;
-
-		// The extension of augmented SVGs as a whole, as that of editable SVGs
-		if (Graph.isAugmentedSvgFilename(basename))
-		{
-			basename = basename.substring(0, basename.length -
-				Graph.augmentedSvgExtension.length) + '.drawio.svg';
-		}
 		
 		if (/(\.xml)$/i.test(basename) || /(\.html)$/i.test(basename) ||
 			/(\.svg)$/i.test(basename) || /(\.png)$/i.test(basename))
@@ -6852,8 +7006,10 @@
 		{
 			var url = this.editor.getProxiedUrl(desc.url);
 			
-            // LATER: Remove cache-control header
-            this.editor.loadUrl(url, mxUtils.bind(this, function(data)
+            // The data goes into the diagram, which an embedder reads, so it
+            // is loaded without the cookies of this host (GHSA-4q7r-4c32-hxqp,
+            // see Editor.loadUrlWithoutCookies)
+            this.editor.loadUrlWithoutCookies(url, mxUtils.bind(this, function(data)
             {
             	loadData(data);
             }), mxUtils.bind(this, function(err)
@@ -8885,7 +9041,10 @@
 	 * the configuration that is stored in the browser under the given key, or
 	 * for the configuration of the embedding host if host is given as
 	 * {config, excludedKeys, save}. Apply then calls save with the new
-	 * configuration, without the excluded keys, instead of storing it.
+	 * configuration, without the excluded keys, instead of storing it. In
+	 * draw.io Desktop, the keys that its company configuration enforces are
+	 * hidden, the dialog names them as managed by the organization and Apply
+	 * keeps their stored values (getCompanyManagedValues).
 	 */
 	EditorUi.prototype.showConfigurationEditorDialog = function(title, key, customButtons, helpLink, host)
 	{
@@ -8911,11 +9070,65 @@
 			return obj != null && typeof obj === 'object' && !Array.isArray(obj);
 		}
 
+		// The keys that the company configuration of draw.io Desktop enforces
+		// (getCompanyManagedValues): hidden, and Apply keeps their stored
+		// values. Null without a company configuration, where nothing changes.
+		var managedKeys = (host == null && EditorUi.getCompanyManagedValues(key) != null) ?
+			EditorUi.getCompanyManagedKeys() : null;
+
+		function removeManagedKeys(obj)
+		{
+			if (managedKeys != null)
+			{
+				for (var i = 0; i < managedKeys.length; i++)
+				{
+					delete obj[managedKeys[i]];
+				}
+			}
+
+			return obj;
+		}
+
+		// Replaces the managed keys of the given configuration with the given
+		// stored values
+		function addManagedValues(obj, values)
+		{
+			removeManagedKeys(obj);
+
+			for (var i = 0; i < managedKeys.length; i++)
+			{
+				if (Object.prototype.hasOwnProperty.call(values, managedKeys[i]))
+				{
+					obj[managedKeys[i]] = values[managedKeys[i]];
+				}
+			}
+
+			return obj;
+		}
+
 		var value = null;
 
 		if (host == null)
 		{
 			value = localStorage.getItem(key);
+
+			if (managedKeys != null && value != null)
+			{
+				try
+				{
+					var stored = JSON.parse(value);
+
+					if (isConfigObject(stored))
+					{
+						removeManagedKeys(stored);
+						value = (Object.keys(stored).length > 0) ? JSON.stringify(stored) : null;
+					}
+				}
+				catch (e)
+				{
+					// Invalid JSON is shown as it is
+				}
+			}
 		}
 		else if (isConfigObject(host.config))
 		{
@@ -9016,6 +9229,36 @@
 
 		div.appendChild(tabBar);
 
+		// Says which keys the organization manages, on the right of the tabs
+		// (the layouts of Simple and Fusion move it below the headline, see
+		// createConfigLayout). Every key stays in reach: the note wraps and
+		// the tab bar grows with it (the views follow, see below), as touch
+		// and the keyboard have no tooltips, up to a tenth of the height of
+		// the window (at least one line), so that a large policy leaves the
+		// settings their room; there it scrolls and takes the focus (see
+		// below). The keys are no HTML: written as text.
+		var managedNote = null;
+
+		if (managedKeys != null)
+		{
+			managedNote = document.createElement('div');
+			managedNote.className = 'geSecondaryText';
+			managedNote.style.marginLeft = 'auto';
+			managedNote.style.padding = '4px 0 6px 12px';
+			managedNote.style.minWidth = '0';
+			managedNote.style.fontSize = '11px';
+			managedNote.style.overflowWrap = 'anywhere';
+			managedNote.style.overflowY = 'auto';
+			// Browsers without the unit lh keep the first
+			managedNote.style.maxHeight = '10vh';
+			managedNote.style.maxHeight = 'max(1lh, 10vh)';
+			mxUtils.write(managedNote, mxResources.get('managedByOrganizationKeys',
+				[managedKeys.join(', ')], 'Managed by your organization: {1}'));
+			tabBar.style.height = '';
+			tabBar.style.minHeight = '28px';
+			tabBar.appendChild(managedNote);
+		}
+
 		// Visual editor content
 		var editorContent = document.createElement('div');
 		editorContent.style.position = 'absolute';
@@ -9052,7 +9295,7 @@
 			highContrast: editorUi.isHighContrast(),
 			// Hosts such as VS Code are Electron apps without the desktop switches
 			isDesktop: EditorUi.isElectronApp,
-			excludedKeys: excludedKeys,
+			excludedKeys: (managedKeys != null) ? managedKeys : excludedKeys,
 			onConfigChanged: function(obj)
 			{
 				latestEditorConfig = obj;
@@ -9097,6 +9340,38 @@
 
 		div.appendChild(editorContent);
 		div.appendChild(jsonContent);
+
+		// The views start below the tab bar, which is higher where the note
+		// of the managed keys wraps (not in the layouts of Simple and Fusion,
+		// which move the note out of it)
+		if (managedNote != null && typeof window.ResizeObserver === 'function')
+		{
+			new ResizeObserver(function()
+			{
+				if (managedNote.parentNode == tabBar)
+				{
+					var top = Math.max(30, tabBar.offsetHeight + 2) + 'px';
+					editorContent.style.top = top;
+					jsonContent.style.top = top;
+				}
+			}).observe(tabBar);
+
+			// The note takes the focus of the keyboard where it scrolls (its
+			// keys need more than its maximum height, also in the layouts of
+			// Simple and Fusion), so that the keyboard reaches every key; 1 px
+			// allowed for the rounding of fractional sizes
+			new ResizeObserver(function()
+			{
+				if (managedNote.scrollHeight > managedNote.clientHeight + 1)
+				{
+					managedNote.setAttribute('tabindex', '0');
+				}
+				else
+				{
+					managedNote.removeAttribute('tabindex');
+				}
+			}).observe(managedNote);
+		}
 
 		// Tab switching
 		function setActiveTab(tab)
@@ -9248,10 +9523,37 @@
 				}
 				else
 				{
+					// The values of the managed keys as they are stored now,
+					// as Reset reads them: another window of the desktop app
+					// may have written newer ones since the dialog opened
+					// (its preload, after a change of the company
+					// configuration)
+					var managedValues = (managedKeys != null) ?
+						(EditorUi.getCompanyManagedValues(key) || {}) : null;
+
 					if (newValue.length > 0)
 					{
 						var obj = JSON.parse(newValue);
+
+						// The stored values of the managed keys replace those
+						// of the user, also those written into the JSON view
+						if (managedValues != null)
+						{
+							if (!isConfigObject(obj))
+							{
+								editorUi.handleError({message: mxResources.get('invalidInput')});
+
+								return;
+							}
+
+							addManagedValues(obj, managedValues);
+						}
+
 						localStorage.setItem(key, JSON.stringify(obj));
+					}
+					else if (managedValues != null && Object.keys(managedValues).length > 0)
+					{
+						localStorage.setItem(key, JSON.stringify(managedValues));
 					}
 					else
 					{
@@ -9297,7 +9599,7 @@
 		// template of Simple Modern, see SimpleSettings.js)
 		div.configControls = {tabBar: tabBar, editorTab: editorTabBtn, jsonTab: jsonTabBtn,
 			editor: editorContent, json: jsonContent, textarea: textarea, buttons: buttons,
-			close: closeBtn, apply: applyBtn};
+			close: closeBtn, apply: applyBtn, managed: managedNote};
 
 		// The layout of Fusion in the Classic skin where the feature configDialog
 		// is on, with its size (installConfigLayout in SettingsLayouts.js)
@@ -12373,9 +12675,7 @@
 	 * (where it is opaque), if that is shorter than its data. Never scales up
 	 * and changes nothing else: vectors, GIF images, the other elements and
 	 * the diagram in the content attribute stay as they are. One image at a
-	 * time, which keeps one decoded bitmap in memory. Callers must not use it
-	 * where the diagram shares the images of the SVG (an augmented SVG, see
-	 * Graph.addAugmentedSvgData), as the diagram would lose them.
+	 * time, which keeps one decoded bitmap in memory.
 	 */
 	EditorUi.resampleSvgImages = function(svgRoot, imageSize, done)
 	{
@@ -12532,15 +12832,11 @@
 	 * If optimize is true then the SVG is smaller without a visible change: no
 	 * fallback text for viewers without foreignObject, relative path data and
 	 * no cell IDs and unused definitions (see Graph.getSvg and
-	 * Graph.optimizeSvg), with the diagram if editable is true. If augmented
-	 * and editable are true then the file is an augmented SVG (.drawiox.svg)
-	 * whose diagram shares the images of the SVG (see
-	 * Graph.addAugmentedSvgData) instead of an editable SVG (.drawio.svg).
+	 * Graph.optimizeSvg), with the diagram if editable is true.
 	 * The optional imageSize (see EditorUi.svgImageSizes) draws the embedded
 	 * bitmaps of the SVG again at the size that it shows them (actual) or at
 	 * the size of a thumbnail (small), while the diagram keeps them as they
-	 * are (see resampleSvgImages). It is ignored for an augmented SVG, whose
-	 * diagram shares the images of the SVG and would lose them.
+	 * are (see resampleSvgImages).
 	 * If errorFn is a function then the export shows no spinner and no
 	 * error, has no timeout and loads no image or font through the proxy: it
 	 * passes errors to errorFn, also for an image or a font that only the
@@ -12555,7 +12851,7 @@
 	 */
 	EditorUi.prototype.exportSvg = function(scale, transparentBackground, ignoreSelection, addShadow,
 		editable, embedImages, border, noCrop, currentPage, linkTarget, theme, exportType,
-		embedFonts, saveFn, addSvgData, grid, icons, allPages, timeout, optimize, augmented,
+		embedFonts, saveFn, addSvgData, grid, icons, allPages, timeout, optimize,
 		imageSize, errorFn, cancelled, tags)
 	{
 		var quiet = typeof errorFn === 'function';
@@ -12577,8 +12873,7 @@
 			return;
 		}
 
-		augmented = augmented == true && editable == true;
-		imageSize = (!augmented && (imageSize == 'actual' || imageSize == 'small')) ? imageSize : null;
+		imageSize = (imageSize == 'actual' || imageSize == 'small') ? imageSize : null;
 
 		// An export that finishes after its timeout keeps its result, which
 		// Retry saves. Before that, Retry replaces the export.
@@ -12619,7 +12914,7 @@
 						this.exportSvg(scale, transparentBackground, ignoreSelection, addShadow,
 							editable, embedImages, border, noCrop, currentPage, linkTarget,
 							theme, exportType, embedFonts, saveFn, addSvgData, grid, icons,
-							allPages, this.exportRetryTimeout, optimize, augmented, imageSize,
+							allPages, this.exportRetryTimeout, optimize, imageSize,
 							null, null, tags);
 					}
 				}));
@@ -12726,8 +13021,7 @@
 					this.getSvgWithViews(getSvg) :
 					getSvg(this.editor.graph, this.currentPage);
 
-				var filename = this.getBaseFilename() + ((augmented) ? Graph.augmentedSvgExtension :
-					(((editable) ? '.drawio' : '') + '.svg'));
+				var filename = this.getBaseFilename() + ((editable) ? '.drawio' : '') + '.svg';
 
 				saveFn = (saveFn != null) ? saveFn : mxUtils.bind(this, function(svg)
 				{
@@ -12764,14 +13058,7 @@
 							Graph.optimizeSvg(svgRoot, addSvgData);
 						}
 
-						if (augmented)
-						{
-							// Uncompressed, so that the images can be shared
-							Graph.addAugmentedSvgData(svgRoot, this.getFileData(true, null, null,
-								null, ignoreSelection, currentPage, null, null, null, true,
-								null, scale, border));
-						}
-						else if (editable)
+						if (editable)
 						{
 							svgRoot.setAttribute('content', this.getFileData(true, null, null,
 								null, ignoreSelection, currentPage, null, null, null, null,
@@ -16339,13 +16626,6 @@
 		cb10.setAttribute('type', 'checkbox');
 		cb10.id = 'geCheckbox-' + Editor.guid();
 
-		// Store images once: an augmented SVG (see Graph.addAugmentedSvgData)
-		var augmentedVisible = embedOption && format == 'svg' &&
-			Editor.isAugmentedSvgEnabled();
-		var cb11 = document.createElement('input');
-		cb11.setAttribute('type', 'checkbox');
-		cb11.id = 'geCheckbox-' + Editor.guid();
-
 		// The size of the embedded bitmaps (see EditorUi.resampleSvgImages),
 		// only where a page of the file has bitmaps; the pages that were not
 		// shown are read once while the dialog is open (bitmapSources)
@@ -16875,45 +17155,17 @@
 				advSection.appendChild(sizeEstimate);
 			}
 
-			// A new file format (.drawiox.svg) whose copy of the diagram shares
-			// the images of the SVG, only with the feature augmentedSvg, off by
-			// default and only with Include a copy of my diagram
-			if (augmentedVisible)
-			{
-				cb11.checked = this.lastExportAugmentedSvg == true;
-
-				var augmentedRow = document.createElement('div');
-				augmentedRow.className = 'geDialogCheckRow';
-				augmentedRow.setAttribute('title', mxResources.get('augmentedSvgHint'));
-				augmentedRow.appendChild(cb11);
-				var lbl = document.createElement('label');
-				mxUtils.write(lbl, mxResources.get('augmentedSvg'));
-				lbl.setAttribute('for', cb11.id);
-				augmentedRow.appendChild(lbl);
-				advSection.appendChild(augmentedRow);
-
-				var updateAugmented = function()
-				{
-					EditorUi.setOptionDisabledReason(cb11, (include.checked) ? null :
-						mxResources.get('onlyWithOption', [mxResources.get('includeCopyOfMyDiagram')]));
-				};
-
-				mxEvent.addListener(include, 'change', updateAugmented);
-				updateAugmented();
-			}
-
 			// The size of the embedded bitmaps. The driver, 26 November 2026: "bei
 			// diagramm einbetten und wenn wir das bild vom XML im SVG nutzen dann
 			// keine option für die bildverkleinerung macht sinn. ausblenden oder
 			// ausgrauen wenn keine bilder". Hidden where no page of the file has
 			// bitmaps, as nothing in the dialog can change that; grayed out with
 			// Original where a choice of the dialog leaves no bitmaps to resize,
-			// so that no row comes and goes under the pointer: Store images once
-			// (the diagram shares the images of the SVG, a smaller picture would
-			// lose them), images by URL without Embed Images (they stay links), a
-			// page or a selection without bitmaps. With Include a copy of my
-			// diagram in an editable SVG the diagram has its own copy of each
-			// image, so the choice applies there and the diagram stays lossless.
+			// so that no row comes and goes under the pointer: images by URL
+			// without Embed Images (they stay links), a page or a selection
+			// without bitmaps. With Include a copy of my diagram in an editable
+			// SVG the diagram has its own copy of each image, so the choice
+			// applies there and the diagram stays lossless.
 			if (imageSizeVisible)
 			{
 				var imageSizeRow = document.createElement('div');
@@ -16931,11 +17183,6 @@
 				// pages have bitmaps where the row is shown, see imageSizeVisible)
 				var getImageSizeReason = mxUtils.bind(this, function()
 				{
-					if (augmentedVisible && cb11.checked && include.checked)
-					{
-						return mxResources.get('notWithOption', [mxResources.get('augmentedSvg')]);
-					}
-
 					var cells = selection.checked && !graph.isSelectionEmpty();
 					var skipped = {};
 					var source = (cells) ? this.getSvgBitmapSource(graph.getSelectionCells(),
@@ -16986,7 +17233,7 @@
 					}
 				});
 
-				var imageSizeInputs = [selection, exportSelect, pagesSelect, cb5, cb11, include];
+				var imageSizeInputs = [selection, exportSelect, pagesSelect, cb5];
 
 				for (var i = 0; i < imageSizeInputs.length; i++)
 				{
@@ -17119,13 +17366,6 @@
 				{
 					include.checked = values.include;
 					updateIncludeReason();
-
-					// Store images once follows Include a copy of my diagram, whose
-					// change event is not fired here
-					if (augmentedVisible)
-					{
-						updateAugmented();
-					}
 				}
 
 				if (values.includePages != null && (format == 'png' || format == 'svg'))
@@ -17249,7 +17489,6 @@
 			embedTags: (embedOption) ? cb12 : null,
 			embedIcons: (embedOption) ? cb9 : null,
 			optimize: (embedOption) ? cb10 : null,
-			augmentedSvg: (augmentedVisible) ? cb11 : null,
 			imageSize: (imageSizeVisible) ? imageSizeSelect : null, presets: presetsRow};
 
 		// The arguments of the callback, with the given value of Optimize for
@@ -17266,7 +17505,6 @@
 					parseInt(customDpi.value) != 100) ? parseInt(customDpi.value) : null,
 				cb9.checked && embedOption, pagesVisible && pagesSelect.value == 'allPages',
 				((optimize != null) ? optimize : cb10.checked) && embedOption,
-				augmentedVisible && cb11.checked && include.checked,
 				(imageSizeVisible && !imageSizeSelect.disabled) ? imageSizeSelect.value : null,
 				cb12.checked && embedOption];
 		};
@@ -17347,11 +17585,6 @@
 				{
 					this.lastExportImageSize = (imageSizeSelect.value != 'original') ?
 						imageSizeSelect.value : null;
-				}
-
-				if (augmentedVisible)
-				{
-					this.lastExportAugmentedSvg = (cb11.checked) ? true : null;
 				}
 			}
 
@@ -18303,7 +18536,7 @@
 	 */
 	EditorUi.prototype.getEmbeddedSvg = function(xml, graph, url, noHeader, callback, ignoreSelection,
 		redirect, embedImages, background, scale, border, shadow, theme, addSvgData, embedFonts,
-		allPages, alt, augmented, tags)
+		allPages, alt, tags)
 	{
 		embedImages = (embedImages != null) ? embedImages : true;
 		border = (border != null) ? border : 0;
@@ -18351,8 +18584,7 @@
 		var svgRoot = (allPages && this.pages != null) ?
 			this.getSvgWithViews(getSvg) : getSvg(graph);
 
-		// The diagram of an augmented SVG is added last, once its images are embedded
-		if (xml != null && !augmented)
+		if (xml != null)
 		{
 			svgRoot.setAttribute('content', xml);
 		}
@@ -18372,11 +18604,6 @@
 
 		var done = mxUtils.bind(this, function(svgRoot)
 		{
-			if (xml != null && augmented)
-			{
-				Graph.addAugmentedSvgData(svgRoot, xml);
-			}
-
 			var result = ((!noHeader) ? Graph.xmlDeclaration + '\n' + Graph.svgFileComment +
 				'\n' + Graph.svgDoctype + '\n' : '') + mxUtils.getXml(svgRoot);
 
@@ -22543,7 +22770,7 @@
 											if (file.type.substring(0, 9) == 'image/svg')
 											{
 												// Checks if SVG contains content attribute
-												var data = Graph.clipSvgDataUri(e.target.result);
+												var data = Graph.clipSvgDataUri(e.target.result, true);
 												var comma = data.indexOf(',');
 												var svgText = decodeURIComponent(escape(atob(data.substring(comma + 1))));
 												var root = mxUtils.parseXml(svgText);
@@ -22552,30 +22779,7 @@
 												if (svgs.length > 0)
 												{
 													var svgRoot = svgs[0];
-													var cont = (ignoreEmbeddedXml) ? null : Graph.getSvgFileXml(svgRoot);
-
-													// The sanitizer of clipSvgDataUri removes the metadata of augmented
-													// SVGs, so only that is read from the text of the file (a content
-													// attribute that the sanitizer removed stays removed)
-													if (cont == null && !ignoreEmbeddedXml)
-													{
-														try
-														{
-															var uri = e.target.result;
-															var comma = uri.indexOf(',');
-															var raw = (comma > 0 && /;base64$/i.test(uri.substring(0, comma))) ?
-																decodeURIComponent(escape(atob(uri.substring(comma + 1)))) : null;
-
-															if (raw != null && raw.indexOf(Graph.augmentedSvgNamespace) >= 0)
-															{
-																cont = Graph.getAugmentedSvgXml(mxUtils.parseXml(raw).documentElement);
-															}
-														}
-														catch (err)
-														{
-															// imports the SVG as an image
-														}
-													}
+													var cont = (ignoreEmbeddedXml) ? null : svgRoot.getAttribute('content');
 			
 													if (cont != null && cont.charAt(0) != '<' && cont.charAt(0) != '%')
 													{
@@ -29368,6 +29572,10 @@
 			this.updateButtonContainer(true);
 		}));
 		
+		// SVG images of the diagram follow the dark mode of draw.io also where
+		// the browser does not pass it into them (Safari and every browser on iOS)
+		graph.writeColorSchemeToSvgImages = true;
+
 		this.addListener('darkModeChanged', function()
 		{
 			if (mxClient.IS_SF)
@@ -29375,6 +29583,9 @@
 				// Workaround for ignored parent scheme for grid in Safari
 				graph.view.validateBackground();
 			}
+
+			// SVG images that get the scheme written into them
+			graph.updateSvgImageColorSchemes();
 		});
 		
 		graph.addListener('enabledChanged', mxUtils.bind(this, function()
@@ -34753,7 +34964,7 @@
 			{
 				if (svgData != null)
 				{
-					xml = Graph.getSvgFileXml(mxUtils.parseXml(svgData).documentElement);
+					xml = mxUtils.parseXml(svgData).documentElement.getAttribute('content');
 				}
 			}
 			catch (e)
@@ -34911,7 +35122,7 @@
 
 							try
 							{
-								var content = Graph.getSvgFileXml(mxUtils.parseXml(svg).documentElement);
+								var content = mxUtils.parseXml(svg).documentElement.getAttribute('content');
 
 								if (this.isCompatibleString(content))
 								{
@@ -36824,8 +37035,18 @@
 					ElkLayout.CANONICAL_EDGE :
 					{corners: (ElkLayout.CANONICAL_EDGE || {}).corners};
 
+				var config = Graph.elkOptionsToConfig(preset.options, edge);
+
+				// The connectors of flows and trees start and end on the sides
+				// of the direction (Graph.addDirectionSides; the desktop's
+				// --layout horizontalFlow, jgraph/drawio-desktop#2620)
+				if (preset.algorithm === 'layered' || preset.algorithm === 'mrtree')
+				{
+					config.directionSides = true;
+				}
+
 				return [{layout: Graph.elkLayoutNameForAlgorithm(preset.algorithm),
-					config: Graph.elkOptionsToConfig(preset.options, edge)}];
+					config: config}];
 			}
 
 			return null;
@@ -37195,6 +37416,22 @@
 	};
 
 	/**
+	 * Returns the function that frees the connection points of the flows and
+	 * trees with directionSides in the given list once in the given layout
+	 * containers (see createContainerOneShots) or null.
+	 */
+	EditorUi.prototype.createDirectionSidesOneShots = function(list)
+	{
+		return (typeof EditorUi.isDirectionSides === 'function' &&
+			typeof this.createContainerOneShots === 'function' && Array.isArray(list)) ?
+			this.createContainerOneShots(list.filter(function(entry)
+			{
+				return entry != null && entry.config != null &&
+					typeof entry.config === 'object' && EditorUi.isDirectionSides(entry);
+			})) : null;
+	};
+
+	/**
 	 * Runs a layout given as a single spec — see resolveLayoutList for the
 	 * accepted formats. Shared by the desktop --layout CLI flag, the embed
 	 * "layout" action and the #create hash / load "layout" option. Waits for
@@ -37227,10 +37464,13 @@
 
 					// Selected layout containers take the spec as their new
 					// childLayout instead of a one-shot run (same rule as the
-					// Arrange > Layout menu items).
+					// Arrange > Layout menu items). Flows and trees with
+					// directionSides free the connection points in them once,
+					// as on the page (Codex's review of #2056)
 					if (retargetSelection && Array.isArray(list) &&
 						list.length > 0 &&
-						editorUi.applyLayoutToSelectedContainers(list))
+						editorUi.applyLayoutToSelectedContainers(list,
+							editorUi.createDirectionSidesOneShots(list)))
 					{
 						if (done != null)
 						{
@@ -37560,12 +37800,14 @@
 		mxEvent.addListener(window, 'message', mxUtils.bind(this, function(evt)
 		{
 			var validSource = this.embedMessageSource || window.opener || window.parent;
-			
-			if (evt.source != validSource)
+			// The diagram of client mode from another origin (isForeignClientMessage)
+			var foreignClient = EditorUi.isForeignClientMessage(evt.origin);
+
+			if (evt.source != validSource || (!EditorUi.isEmbedMessageOrigin(evt.origin) && !foreignClient))
 			{
 				return;
 			}
-			
+
 			var data = evt.data;
 			var afterLoad = null;
 			var pendingLayout = null;
@@ -37614,6 +37856,27 @@
 				
 				return data;
 			});
+
+			// Only a diagram as a string, to the load function, with no answer
+			// (isForeignClientMessage)
+			if (foreignClient)
+			{
+				var xml = (typeof data === 'string') ? extractDiagramXml(data) : null;
+
+				if (typeof xml === 'string' && mxUtils.trim(xml).charAt(0) == '<')
+				{
+					try
+					{
+						fn(xml, evt);
+					}
+					catch (e)
+					{
+						this.handleError(e);
+					}
+				}
+
+				return;
+			}
 
 			if (urlParams['proto'] == 'json')
 			{
@@ -38474,7 +38737,7 @@
 													data.embedImages, (data.allPages) ? data.background : bg, data.scale,
 													data.border, data.shadow, theme, data.embedCellMetadata, data.embedFonts,
 													data.allPages, (this.currentPage != null) ?
-													this.currentPage.getAlt() : null, null,
+													this.currentPage.getAlt() : null,
 													data.embedTagsAndLayers == true);
 											}
 											finally
@@ -51525,6 +51788,36 @@ var CommentsWindow = function(editorUi, x, y, w, h, saveCallback)
 		actionsDiv.style.display = 'none';
 		commentTxt.style.display = 'none';
 		textArea.focus();
+		placeCommentCursorAtEnd(textArea);
+	};
+
+	// Puts the cursor at the end of the text of a comment editor, so that what
+	// the user types follows it (Edit of a comment, the reply of Reopen that
+	// starts with "Reopened: "): the focus of the editable div of mentions
+	// puts it at its start; a textarea has it at the end already. Only an
+	// editor that took the focus: one that is put back while the window is
+	// hidden (the answer of a refresh, renderComments) leaves the cursor
+	// where the user is, eg. in a label
+	function placeCommentCursorAtEnd(elt)
+	{
+		if (document.activeElement != elt)
+		{
+			return;
+		}
+		else if (elt.nodeName == 'TEXTAREA')
+		{
+			elt.selectionStart = elt.value.length;
+			elt.selectionEnd = elt.value.length;
+		}
+		else if (window.getSelection != null && document.createRange != null)
+		{
+			var range = document.createRange();
+			range.selectNodeContents(elt);
+			range.collapse(false);
+			var sel = window.getSelection();
+			sel.removeAllRanges();
+			sel.addRange(range);
+		}
 	};
 	
 	function writeCommentDate(comment, dateDiv)

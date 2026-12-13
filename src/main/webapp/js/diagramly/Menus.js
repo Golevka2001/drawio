@@ -643,18 +643,51 @@
 	 */
 	Menus.prototype.addLayoutStartItems = function(menu, parent)
 	{
+		var ui = this.editorUi;
 		var items = 0;
+		var item = (this.isLayoutPickerEnabled()) ?
+			this.addMenuItem(menu, 'chooseLayout', parent) : null;
 
-		if (this.isLayoutPickerEnabled() &&
-			this.addMenuItem(menu, 'chooseLayout', parent) != null)
+		if (item != null)
 		{
 			items++;
+
+			// A checkmark while its panel is open, which it closes then (see
+			// showLayoutPicker), as Layers and Tags (Kym, 7 December 2026)
+			if (ui.layoutPanel != null && !ui.layoutPanel.hosted)
+			{
+				menu.addCheckmark(item, Editor.checkmarkImage);
+			}
 		}
 
-		// The action has no dots in its name, as it is also a button
-		if (this.editorUi.actions.get('styleMyDiagram') != null &&
-			this.addMenuItem(menu, 'styleMyDiagram', parent, null, null,
-				mxResources.get('styleMyDiagram') + '...') != null)
+		// The action has no dots in its name, as it is also a button. While
+		// its panel is open in Simple the item has a checkmark and closes it,
+		// keeping the result, as Arrange my diagram... (Kym, 7 December 2026:
+		// chosen twice it opened again). Only this item toggles: the action
+		// of the context menu and the selection toolbar styles the selection
+		var label = mxResources.get('styleMyDiagram') + '...';
+
+		if (ui.actions.get('styleMyDiagram') != null &&
+			typeof ui.isStyleMyDiagramShowing === 'function' &&
+			ui.isStyleMyDiagramShowing() && (this.hiddenMenuItems == null ||
+			!this.hiddenMenuItems['styleMyDiagram']))
+		{
+			item = menu.addItem(label, null, function()
+			{
+				if (ui.isStyleMyDiagramShowing())
+				{
+					ui.tidyWindow.closeKeepingResult();
+				}
+			}, parent);
+			menu.addCheckmark(item, Editor.checkmarkImage);
+		}
+		else
+		{
+			item = (ui.actions.get('styleMyDiagram') != null) ?
+				this.addMenuItem(menu, 'styleMyDiagram', parent, null, null, label) : null;
+		}
+
+		if (item != null)
 		{
 			items++;
 		}
@@ -729,13 +762,17 @@
 	/**
 	 * Adds the items of the menu Pages other than the pages to ⋯ in the head of
 	 * the page overview (PageOverview.js): Insert Page, Insert Page Group,
-	 * Sort Pages, Page Groups and Delete All.
+	 * Sort Pages, Page Groups, Delete All and the items of plugins.
 	 */
 	Menus.prototype.addPageOverviewItems = function(menu, parent)
 	{
 		this.addMenuItems(menu, (this.editorUi.isPageGroupsEnabled()) ?
 			['insertPage', 'insertPageGroup', '-'] : ['insertPage', '-'], parent);
 		this.addPagesMenuActions(menu, parent);
+
+		// The items of plugins for the menu Pages (addPluginMenuItems), as the
+		// menu Pages of a button has them (createMenu)
+		this.appendPluginMenuItems('pages', menu, parent);
 	};
 
 	/**
@@ -1049,7 +1086,11 @@
 
 		var pagesAction = editorUi.actions.addAction('pageTabs', function()
 		{
-			editorUi.setTabContainerVisible(!editorUi.isTabContainerVisible(), true);
+			// Where the tabs cannot be turned off (Fusion) there is no switch
+			if (!editorUi.isTabContainerAlwaysShown())
+			{
+				editorUi.setTabContainerVisible(!editorUi.isTabContainerVisible(), true);
+			}
 		});
 		
 		pagesAction.setToggleAction(true);
@@ -1843,7 +1884,7 @@
 			var exportSvg = function(scale, transparentBackground, ignoreSelection,
 				addShadow, editable, embedImages, border, cropImage, currentPage,
 				linkTarget, grid, theme, exportType, embedFonts, embedCellMetadata,
-				dpi, icons, allPages, optimize, augmented, imageSize, tags, saveFn,
+				dpi, icons, allPages, optimize, imageSize, tags, saveFn,
 				errorFn, cancelled)
 			{
 				// The zoom can have decimals, eg. for a width typed in the dialog
@@ -1856,7 +1897,7 @@
 						editorUi.exportSvg(val / 100, transparentBackground, ignoreSelection,
 							addShadow, editable, embedImages, border, !cropImage, currentPage,
 							linkTarget, theme, exportType, embedFonts, saveFn, embedCellMetadata,
-							grid, icons, allPages, null, optimize, augmented, imageSize, errorFn,
+							grid, icons, allPages, null, optimize, imageSize, errorFn,
 							cancelled, tags);
 					};
 
@@ -1880,13 +1921,13 @@
 				mxUtils.bind(this, function(scale, transparentBackground, ignoreSelection,
 					addShadow, editable, embedImages, border, cropImage, currentPage,
 					linkTarget, grid, theme, exportType, embedFonts, embedCellMetadata,
-					dpi, icons, allPages, optimize, augmented, imageSize, tags)
+					dpi, icons, allPages, optimize, imageSize, tags)
 				{
 					editorUi.lastExportSvgEditable = editable;
 					exportSvg(scale, transparentBackground, ignoreSelection, addShadow,
 						editable, embedImages, border, cropImage, currentPage, linkTarget,
 						grid, theme, exportType, embedFonts, embedCellMetadata, dpi, icons,
-						allPages, optimize, augmented, imageSize, tags);
+						allPages, optimize, imageSize, tags);
 				}), true, editorUi.lastExportSvgEditable, 'svg', true, exportSvg);
 		}));
 
@@ -2235,10 +2276,12 @@
 
 		// Shown on aj/ac domains and in the desktop app unless
 		// AI is explicitly disabled in the configuration, and only with a
-		// backend of the chat (EditorUi.getGenerateBackends): the desktop app
-		// and offline have none without a model with its key or the key
-		// enableAiClipboard, whose Clipboard is off by default (the driver,
-		// 30 November 2026)
+		// backend of the chat (EditorUi.getGenerateBackends): offline has
+		// none without a model with its key or the key enableAiClipboard,
+		// whose Clipboard is off by default (the driver, 30 November 2026),
+		// and the desktop app none without that key, as its header CSP
+		// blocks every model (getAiModels of ElectronApp.js; David, 7
+		// December 2026)
 		if (((EditorUi.isElectronApp && (Editor.enableAi ||
 			Editor.config == null || (Editor.config.enableAi == null &&
 			Editor.config.enableChatGpt == null))) ||
@@ -2365,7 +2408,19 @@
 					{
 						try
 						{
-							localStorage.removeItem(Editor.configurationKey);
+							// Keeps the values that the company configuration of
+							// the desktop app enforces (getCompanyManagedValues)
+							var managed = EditorUi.getCompanyManagedValues(Editor.configurationKey);
+
+							if (managed != null && Object.keys(managed).length > 0)
+							{
+								localStorage.setItem(Editor.configurationKey, JSON.stringify(managed));
+							}
+							else
+							{
+								localStorage.removeItem(Editor.configurationKey);
+							}
+
 							editorUi.hideDialog();
 							editorUi.alert(mxResources.get('restartForChangeRequired'));
 						}
@@ -2621,19 +2676,12 @@
 		// diagram", first for Fusion, then in Classic, Sketch, Minimal, Atlas
 		// and Simple too), in the look of the theme (showLayoutSettingsDialog,
 		// LayoutForms.js); the section Settings of the panel of Arrange my
-		// diagram stays (showLayoutSettings)
+		// diagram stays as an API (showLayoutSettings)
 		editorUi.actions.addAction('layoutSettings...', function()
 		{
 			if (isLayoutPickerEnabled())
 			{
-				if (typeof editorUi.showLayoutSettingsDialog === 'function')
-				{
-					editorUi.showLayoutSettingsDialog();
-				}
-				else
-				{
-					editorUi.showLayoutSettings();
-				}
+				editorUi.showLayoutSettingsDialog();
 			}
 		}).isEnabled = isLayoutPickerEnabled;
 
@@ -2787,9 +2835,9 @@
 				// nehmen, aber im classic die "alten" layout menu einträge noch
 				// lassen, einfach layout einstellungen oben hineinnehmen"), and
 				// the first of Layout ▸ of the menu simpleLayout. It opens the
-				// dialog Layout Settings (since 1 December 2026); More options...
-				// of the panel of Classic (a button of its dialog on phones)
-				// shows the section Settings. No separator below it, as in Simple
+				// dialog Layout Settings (since 1 December 2026), as More
+				// options... of Arrange my diagram does in every theme (the
+				// driver, 1 December 2026). No separator below it, as in Simple
 				if (picker)
 				{
 					menus.addMenuItems(menu, ['layoutSettings'], parent);
@@ -6948,7 +6996,7 @@
 					editorUi.menus.addMenuItems(menu, ['toolRail'], parent);
 				}
 	
-				if (editorUi.isPageMenuVisible())
+				if (editorUi.isPageMenuVisible() && !editorUi.isTabContainerAlwaysShown())
 				{
 					editorUi.menus.addMenuItems(menu, ['pageTabs'], parent);
 				}
@@ -7221,6 +7269,34 @@
 
 			autoUpdateAction.setToggleAction(true);
 			autoUpdateAction.setSelectedCallback(function() { return autoUpdate; });
+
+			// A setting that the company configuration of the desktop app
+			// enforces shows the enforced value, is disabled and says why: the
+			// desktop app does not change it, so its checkmark never flips
+			// (jgraph/drawio-desktop#2461). Without a company configuration
+			// nothing changes.
+			var lockCompanySetting = function(action, key, value)
+			{
+				if (EditorUi.isCompanyEnforced(key))
+				{
+					var enforced = EditorUi.getCompanyEnforced()[key];
+					var selected = (typeof enforced === 'boolean') ? enforced : value;
+
+					action.funct = function() {};
+					action.setEnabled(false);
+					action.setSelectedCallback(function() { return selected; });
+					action.getDisabledReason = function()
+					{
+						return mxResources.get('managedByOrganization', null,
+							'Managed by your organization');
+					};
+				}
+			};
+
+			lockCompanySetting(spellCheckAction, 'enableSpellCheck', enableSpellCheck);
+			lockCompanySetting(storeBkpAction, 'enableStoreBkp', enableStoreBkp);
+			lockCompanySetting(googleFontsAction, 'isGoogleFontsEnabled', enableGoogleFonts);
+			lockCompanySetting(autoUpdateAction, 'autoUpdate', autoUpdate);
 
 			// Older desktop builds do not pass autoUpdate and have no handler for it
 			var desktopItems = ['-', 'googleFonts', 'spellCheck', 'autoBkp', 'drafts'];
