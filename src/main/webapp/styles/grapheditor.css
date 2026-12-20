@@ -913,6 +913,17 @@ html body div.mxPopupMenu {
 	box-shadow: 0px 4px 17px -4px rgba(96, 96, 96, 1);
 }
 
+/* The list of a field of the Format panel is at least as wide as its field
+   and its items fill it (EditorUi.placeFormatListMenu) */
+html body div.mxPopupMenu.geFormatListMenu {
+	box-sizing: border-box;
+	min-width: var(--ge-list-w, 0px);
+}
+
+div.mxPopupMenu.geFormatListMenu > table.mxPopupMenu {
+	width: 100%;
+}
+
 html table.mxPopupMenu td.mxPopupMenuItem {
 	font-size: 14px;
 	padding-top: 4px;
@@ -1227,6 +1238,35 @@ div td.mxWindowTitle {
    24px target */
 .mxWindowTitle>div>img.geHelpIcon {
 	padding: 4px;
+}
+
+/* The handle of the hidden Freehand window where no Freehand button is shown
+   (FreehandWindow.updateHandle): a round button of 32px, 44px for a finger
+   (inline size), with the look of the windows */
+.geFreehandHandle {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0;
+	border: 1px solid light-dark(var(--border-color), var(--dark-border-color));
+	border-radius: 50%;
+	background-color: light-dark(var(--ge-panel-color), var(--ge-dark-panel-color));
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+	cursor: pointer;
+	touch-action: manipulation;
+}
+
+.geFreehandHandle:hover {
+	background-color: light-dark(var(--soft-hover-color), var(--dark-soft-hover-color));
+}
+
+.geFreehandHandle>img {
+	width: 20px;
+	height: 20px;
+	pointer-events: none;
 }
 
 /* Dock preview overlay shown during window drag */
@@ -2861,8 +2901,8 @@ a.geStatus>div {
 	transform: rotate(90deg);
 }
 
-/* The group of the current page cannot be collapsed */
-.gePageGroupCurrent>.gePageGroupExpandedIcon {
+/* The group of the current page cannot be collapsed if it has all pages */
+.gePageGroupDisabled>.gePageGroupExpandedIcon {
 	opacity: 0.4;
 }
 
@@ -3317,6 +3357,35 @@ a.geStatus>div {
 	text-align: start;
 	white-space: normal;
 	overflow-wrap: break-word;
+}
+
+/* The link of a tooltip of an info button (installOptionInfo) */
+.geOptionInfoLink {
+	color: light-dark(var(--focus-color), var(--dark-focus-color));
+	text-decoration: none;
+}
+
+.geOptionInfoLink:hover {
+	text-decoration: underline;
+}
+
+/* The label of a row of a form with an info button after its text (Alt text
+   of Page setup, EditorUi.placeLabelInfo): the button is level with the
+   text and does not make the line higher */
+.geDialogFormLabel.geOptionInfoLabel {
+	display: flex;
+	align-items: center;
+}
+
+.geOptionInfoLabel > .geOptionInfo {
+	margin-top: -2px;
+	margin-bottom: -2px;
+}
+
+.geOptionInfoLink:focus-visible {
+	outline: 2px solid light-dark(var(--focus-color), var(--dark-focus-color));
+	outline-offset: 1px;
+	border-radius: 2px;
 }
 
 /* The Preview template of dialogs in Classic, Simple and the other themes
@@ -4087,6 +4156,19 @@ html body.geDarkMode .geFormTemplate select:focus-visible {
 	padding-left: 34px;
 }
 
+/* Safari on macOS drops the padding of a list (computed 0px), so the logo
+   lay on the name: there (geSelectIndent, EditorUi.isSelectPaddingDropped)
+   an indent makes the room, 26 plus the inset of Safari's list (about 9)
+   for the 34 of the padding plus the inset of the other browsers; the
+   entries of the list are not indented */
+.geDialog .geFormPlaceLogo.geSelectIndent > select.geFormPlaceSelect {
+	text-indent: 26px;
+}
+
+.geDialog .geSelectIndent > select :is(option, optgroup) {
+	text-indent: 0;
+}
+
 /* New of Simple: the Browser template in the Classic skin (TemplateBrowser.js) */
 .geBrowser {
 	--tb-line: light-dark(var(--field-border-color), var(--dark-field-border-color));
@@ -4653,6 +4735,11 @@ button.geBrowserSub {
 	padding-left: 32px;
 }
 
+/* As for the place of Save as (geSelectIndent above): the logo ends at 29 */
+.geDialog .geBrowserPlacePick.geSelectIndent > select.geBrowserPlaceSelect {
+	text-indent: 28px;
+}
+
 .geBrowserFile > .geBrowserLinkBtn {
 	flex: 0 0 auto;
 }
@@ -4974,6 +5061,137 @@ button.geStartTile:focus-visible, button.geStartRow:focus-visible, .geStart .geS
 	.geStartTiles {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
+}
+
+/* The Open dialog of Fusion and Create in the Classic skin (StartScreen.js,
+   the row openDialog): the headline and what it acts on, the drop zone of
+   Import from and Library from › Device, the diagrams of the browser storage
+   as rows (the dialog keeps its size, the list scrolls) and the name and the
+   format of Create as rows; Fusion has its own skin in fusion.css */
+.geStartHead > h3 {
+	margin: 0;
+}
+
+.geStartHead {
+	margin-bottom: 16px;
+}
+
+.geStartSubtitle {
+	margin-top: 4px;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.geStartDrop {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	box-sizing: border-box;
+	min-height: 140px;
+	padding: 16px;
+	border: 2px dashed var(--st-line);
+	border-radius: 8px;
+	color: var(--st-text-2);
+	text-align: center;
+}
+
+.geStartDrop.geStartDropOver {
+	border-color: var(--st-accent);
+	background: color-mix(in srgb, var(--st-accent) 12%, var(--st-card));
+	color: var(--st-text);
+}
+
+.geStartDropText {
+	font-size: 13px;
+}
+
+.geStartBrowser {
+	box-sizing: border-box;
+	height: 100%;
+}
+
+.geStart > .geStartBody:has(> .geStartList) {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+.geStartList {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 2px;
+	min-height: 0;
+	overflow: auto;
+	padding: 4px;
+	border: 1px solid var(--st-line);
+	border-radius: 8px;
+}
+
+.geStartListRow {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 10px;
+	box-sizing: border-box;
+	min-height: 36px;
+	padding: 4px 4px 4px 8px;
+	border-radius: 6px;
+	color: var(--st-text);
+	cursor: pointer;
+}
+
+.geStartListRow:hover {
+	background: color-mix(in srgb, var(--st-text) 7%, transparent);
+}
+
+.geStartListRow.geStartOn {
+	background: color-mix(in srgb, var(--st-accent) 16%, var(--st-card));
+}
+
+.geStartListRow:focus-visible, button.geStartListDelete:focus-visible, .geStartDrop:focus-visible {
+	outline: 2px solid var(--st-accent);
+	outline-offset: -2px;
+}
+
+button.geStartListDelete {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: 4px;
+	background: none;
+	color: var(--st-text-2);
+	cursor: pointer;
+}
+
+button.geStartListDelete:hover {
+	background: color-mix(in srgb, var(--st-text) 10%, transparent);
+	color: var(--st-text);
+}
+
+.geStartEmpty {
+	padding: 16px 8px;
+	text-align: center;
+}
+
+.geStartCreate .geStartUser > label {
+	flex: none;
+	width: 96px;
+	color: var(--st-text);
+}
+
+.geStartCreate .geStartUserControl > input {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 100%;
 }
 
 /* Edit Style on the Code template in the Classic skin (EditStyle.js,
@@ -9049,9 +9267,14 @@ button.geFormPointChoice.geFormOn,
 	cursor: pointer;
 }
 
+/* The fields take the room that Curved leaves, 48 to 64; only then the
+   text of Curved gives way (its label shrinks, the fields have no basis) */
 .geDialog .geFormPolygonRow > input[type="number"] {
+	flex: 1 1 0;
 	box-sizing: border-box;
 	width: 64px;
+	min-width: 48px;
+	max-width: 64px;
 	margin: 0;
 }
 
@@ -9062,6 +9285,40 @@ button.geFormPointChoice.geFormOn,
 
 .geFormPolygonRow > label + .geFormIconBtn {
 	margin-left: 0;
+}
+
+/* The curve checkbox says Curved after it; a long translation ends with an
+   ellipsis (the tooltip keeps it) */
+.geFormPolygonRow > .geFormPolygonCurve {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	cursor: pointer;
+}
+
+.geFormPolygonCurve > input {
+	flex-shrink: 0;
+	margin: 0;
+}
+
+.geFormPolygonCurve > span {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* Windows under 360 (320, where the dialog leaves the points 230): the parts
+   of a point 4 apart and the fields down to 40 (three digits), so Curved fits */
+@media (max-width: 359px) {
+	.geFormPolygonRow,
+	.geFormPolygonRow > .geFormPolygonCurve {
+		gap: 4px;
+	}
+
+	.geDialog .geFormPolygonRow > input[type="number"] {
+		min-width: 40px;
+	}
 }
 
 /* The footer of the shape editors: help and the other actions on the left,
@@ -13559,6 +13816,53 @@ a.geMarkupSourceBtn {
 	}
 }
 
+/* The comments of a cell flash for a moment after a click on its comment icon
+   (CommentsWindow.flashDuration, scrollToCell): a layer above the background
+   of the card and below its content, as Fusion fixes the background of the
+   card. A render during the flash continues it on the new cards with
+   --ge-comment-flash-delay. */
+.geCommentContainer.geCommentFlash {
+	isolation: isolate;
+}
+
+.geCommentContainer.geCommentFlash::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: inherit;
+	background-color: light-dark(#fde293, #5c4a00);
+	pointer-events: none;
+	opacity: 0;
+	animation: geCommentFlash 2s ease-out var(--ge-comment-flash-delay, 0s) both;
+}
+
+@keyframes geCommentFlash {
+	0%, 40% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+	}
+}
+
+/* Without motion the comments are marked while the flash lasts, without the
+   fade (as .geOmniboxHighlight) */
+@media (prefers-reduced-motion: reduce) {
+	.geCommentContainer.geCommentFlash::after {
+		animation: none;
+		opacity: 1;
+	}
+}
+
+/* Forced colors replace the colour of the layer: an outline instead */
+@media (forced-colors: active) {
+	.geCommentContainer.geCommentFlash {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+}
+
 .geCommentAnchorRemove {
 	display: inline-flex;
 	align-items: center;
@@ -14754,6 +15058,8 @@ span.geCommentsBadge {
 	--sm-enter: 160ms;
 	--sm-rise: 180ms;
 	--sm-ease: cubic-bezier(0.2, 0, 0, 1);
+	--sm-glass: color-mix(in srgb, var(--sm-surface) 88%, transparent);
+	--sm-blur: blur(12px) saturate(1.4);
 }
 
 /* 44 px targets for coarse pointers, no motion if reduced, system colors if
@@ -16191,6 +16497,40 @@ html body.geEditor:not(.geDarkMode) .geInlineToolbarUi :is(.geSmToolbarPanel, .g
 	visibility: visible !important;
 }
 
+/* Page groups: the head of a group across the grid with the glyph of a
+   folder and its name, a line before the pages after a group that are in
+   none; in the list the rows of a group start below its name */
+.gePageOverviewGroup {
+	display: flex;
+	grid-column: 1 / -1;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	min-height: 24px;
+	padding: 4px 2px 0 6px;
+	color: light-dark(var(--secondary-text-color), var(--dark-secondary-text-color));
+	font-weight: 600;
+}
+
+.gePageOverviewGroupName {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gePageOverviewGroup.gePageOverviewGroupLine {
+	min-height: 0;
+	margin: 4px 0;
+	padding: 0;
+	border-top: 1px solid light-dark(var(--border-color), var(--dark-border-color));
+}
+
+.gePageOverviewList .gePageCard.gePageCardGrouped {
+	padding-left: 28px;
+}
+
 /* The list: a row of 28 per page, the button under the name */
 .gePageOverviewList .gePageOverviewGrid {
 	grid-template-columns: minmax(0, 1fr);
@@ -16227,4 +16567,68 @@ html body.geEditor:not(.geDarkMode) .geInlineToolbarUi :is(.geSmToolbarPanel, .g
 	right: auto;
 	background: transparent;
 	box-shadow: none;
+}
+
+/* Dragging a page (createPageOverview): the page at 0.45 and a line of 2 in
+   the accent before or after the page under the pointer: beside the tiles in
+   their gap of 8, 2 px towards the page so that the padding of 4 of the grid
+   (which clips) holds it beside the first and the last column, and between
+   the rows of the list; offsets from the padding box (border 1 in the tiles,
+   none in the list) */
+.gePageOverviewDrag,
+.gePageOverviewDrag * {
+	cursor: grabbing !important;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+
+.gePageOverviewDrag .gePageCard.gePageCardDragging {
+	opacity: 0.45;
+}
+
+.gePageOverviewDrag .gePageCardDropBefore::before,
+.gePageOverviewDrag .gePageCardDropAfter::after {
+	content: '';
+	position: absolute;
+	z-index: 1;
+	top: 4px;
+	bottom: 4px;
+	width: 2px;
+	background: light-dark(var(--accent-text-color), var(--dark-accent-text-color));
+	pointer-events: none;
+}
+
+.gePageOverviewDrag .gePageCardDropBefore::before {
+	left: -4px;
+}
+
+.gePageOverviewDrag .gePageCardDropAfter::after {
+	right: -4px;
+}
+
+.gePageOverviewList .gePageOverviewDrag .gePageCardDropBefore::before,
+.gePageOverviewList .gePageOverviewDrag .gePageCardDropAfter::after {
+	top: auto;
+	bottom: auto;
+	left: 4px;
+	right: 4px;
+	width: auto;
+	height: 2px;
+}
+
+.gePageOverviewList .gePageOverviewDrag .gePageCardDropBefore::before {
+	top: -1px;
+}
+
+.gePageOverviewList .gePageOverviewDrag .gePageCardDropAfter::after {
+	bottom: -1px;
+}
+
+@media (forced-colors: active) {
+	.gePageOverviewDrag .gePageCardDropBefore::before,
+	.gePageOverviewDrag .gePageCardDropAfter::after {
+		forced-color-adjust: none;
+		background: Highlight;
+	}
 }

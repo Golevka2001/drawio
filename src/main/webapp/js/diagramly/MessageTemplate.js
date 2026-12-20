@@ -16,8 +16,10 @@
  * (MessageTemplate.skins.classic, docs/dialog-style-guide.md: the head of
  * the Preview template, the colors of the other dialogs of the theme light
  * and dark; its CSS is in grapheditor.css under .geMessageTemplate) for the
- * Rename prompts of files, pages and groups of pages in Simple behind the
- * row renameDialog of Editor.featureDefaults (Editor.isRenameDialogEnabled),
+ * Rename prompts of files, pages and groups of pages in Simple, and in the
+ * web app and the desktop app of Classic, Sketch, Minimal and Atlas, behind
+ * the row renameDialog of
+ * Editor.featureDefaults (Editor.isRenameDialogEnabled),
  * or the skin of Fusion, which SimpleMessages.js adds
  * (MessageTemplate.skins.fusion) for all its prompts, so the code exists
  * once.
@@ -157,8 +159,10 @@ MessageTemplate.getFileSubtitle = function(file)
  * Returns true if Rename of files, pages and groups of pages shows the
  * Message template in the Classic skin: the feature renameDialog of
  * Editor.featureDefaults (renameDialog in the configuration and the URL), on
- * in Simple in the web app and off in Classic (the driver named only Simple,
- * 18 November 2026). The theme Fusion always has it, for all its prompts.
+ * in Simple in the web app (the driver, 18 November 2026) and the desktop
+ * app, and in Classic, Sketch, Minimal and Atlas in the web app (the
+ * driver, 15 December 2026) and since 16 December 2026 in their desktop
+ * app. The theme Fusion always has it, for all its prompts.
  */
 Editor.isRenameDialogEnabled = function()
 {
@@ -274,20 +278,22 @@ EditorUi.prototype.createPromptLayout = function(dlg, filename, buttonText, labe
 		skin.addSubtitle(this, headline, info.subtitle);
 	}
 
-	// Labels have no colon (concept 13.1): Type of the file types
+	// Labels have no colon (concept 13.1): Type of the file types, or the
+	// label of the skin (Format in Fusion, like Save as and Export)
 	var divs = container.querySelectorAll('div');
+	var typeLabel = mxResources.get((skin.typeKey != null) ? skin.typeKey : 'type');
 
 	for (var i = 0; i < divs.length; i++)
 	{
 		if (divs[i].childNodes.length == 1 && divs[i].textContent == mxResources.get('type') + ':')
 		{
-			divs[i].textContent = mxResources.get('type');
+			divs[i].textContent = typeLabel;
 			var select = (divs[i].nextElementSibling != null) ?
 				divs[i].nextElementSibling.querySelector('select') : null;
 
 			if (select != null)
 			{
-				select.setAttribute('aria-label', mxResources.get('type'));
+				select.setAttribute('aria-label', typeLabel);
 			}
 		}
 	}
@@ -383,7 +389,8 @@ EditorUi.prototype.getPromptLayoutWidth = function()
  * themes, ebenfalls nur in der online app, auch den about dialog verwenden
  * (mit dem neuen update feature)"): the version at the end of the Help menu
  * opens it where the row aboutDialog of Editor.featureDefaults is on (online
- * in Classic, Simple, Sketch, Minimal and Atlas; Fusion always has it). The
+ * and in the desktop app in Classic, Simple, Sketch, Minimal and Atlas, the
+ * desktop app without the line of the update; Fusion always has it). The
  * dialog shows the logo, the name, the running version, the line of the
  * update of the online app (createAboutStatus), the pages of getAboutLinks
  * and Got it. One layout with a skin: the Classic skin below (its CSS in
@@ -463,9 +470,9 @@ MessageTemplate.getAboutClass = function(base, skinClass)
 
 /**
  * Returns true if the version at the end of the Help menu opens About
- * draw.io: the row aboutDialog of Editor.featureDefaults (on online in every
- * theme, fixed on in Fusion; the desktop app, embeds, Confluence and Jira
- * and the public build keep the version).
+ * draw.io: the row aboutDialog of Editor.featureDefaults (on online and in
+ * the desktop app in every theme, fixed on in Fusion; embeds, Confluence and
+ * Jira and the public build keep the version).
  */
 EditorUi.prototype.isAboutDialogEnabled = function()
 {
@@ -516,6 +523,16 @@ EditorUi.prototype.getAboutLinks = function()
 };
 
 /**
+ * Returns the version of the app that runs, as About draw.io and the version
+ * at the end of the Help menu show it: the version of the editor here, the
+ * one of the desktop app in the desktop app (ElectronApp.js).
+ */
+EditorUi.prototype.getAppVersion = function()
+{
+	return EditorUi.VERSION;
+};
+
+/**
  * Shows About draw.io in the given skin (default is the skin of the theme):
  * the headline, the logo, the name, the running version, the line of the
  * update where the online app checks for one, the pages of getAboutLinks and
@@ -552,7 +569,7 @@ EditorUi.prototype.showAboutDialog = function(skin)
 
 	var version = document.createElement('div');
 	version.className = MessageTemplate.getAboutClass('geAboutVersion', cls.version);
-	mxUtils.write(version, mxResources.get('cfgVersion') + ' ' + EditorUi.VERSION);
+	mxUtils.write(version, mxResources.get('cfgVersion') + ' ' + this.getAppVersion());
 	text.appendChild(version);
 	skin.addTheme(this, text);
 

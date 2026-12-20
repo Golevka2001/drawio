@@ -387,10 +387,12 @@ OneDriveClient.prototype.authenticate = function(success, error, failOnAuth, isS
 {
 	if (this.isExtAuth)
 	{
+		// failOnAuth: the renewal in the background (resetTokenRefresh) fails
+		// rather than ask the user (connect/teamsV2/js/extAuth.js)
 		this.getExtAuth()(mxUtils.bind(this, function(newAuthInfo)
 		{
 			this.updateAuthInfo(newAuthInfo, true, this.endpointHint == null, success, error);
-		}), error, window.urlParams != null && urlParams['odAuthCancellable'] == '1');
+		}), error, window.urlParams != null && urlParams['odAuthCancellable'] == '1', failOnAuth == true);
 		return;
 	}
 	
@@ -400,7 +402,7 @@ OneDriveClient.prototype.authenticate = function(success, error, failOnAuth, isS
 	{
 		if (req.getStatus() >= 200 && req.getStatus() <= 299)
 		{
-			this.authenticateStep2(req.getText(), success, error, failOnAuth, isSP, forceUserUpdate, sitesPromptFn, consent);
+			this.authenticateStep2(this.getStateOf(req), success, error, failOnAuth, isSP, forceUserUpdate, sitesPromptFn, consent);
 		}
 		else if (error != null)
 		{
@@ -593,7 +595,8 @@ OneDriveClient.prototype.authenticateStep2 = function(state, success, error, fai
 						'?client_id=' + this.clientId + '&response_type=code&prompt=select_account' +
 						'&redirect_uri=' + encodeURIComponent(this.redirectUri) +
 						'&scope=' + encodeURIComponent(this.getScopes(isSP, withSites) + (remember? ' offline_access' : '')) +
-						'&state=' + encodeURIComponent('cId=' + this.clientId + '&domain=' + window.location.host + '&token=' + state + '&relay=1' + this.getRedirectPathState()); //To identify which app/domain is used
+						this.getPkceParams(state) + '&state=' + encodeURIComponent('cId=' + this.clientId + '&domain=' + window.location.host +
+						'&token=' + state + '&relay=1' + this.getPkceState(state) + this.getRedirectPathState()); //To identify which app/domain is used
 	
 					popup = window.open(url, 'odauth', this.getAuthWindowFeatures());
 					
@@ -1033,8 +1036,21 @@ OneDriveClient.prototype.getFile = function(id, success, error, denyConvert, asL
 		{
 			if (this.isExtAuth)
 			{
-				error({message: mxResources.get('fileNotFoundOrDenied'),
-						ownerEmail: window.urlParams != null? urlParams['ownerEml'] : null});
+				var ownerEmail = (window.urlParams != null) ? urlParams['ownerEml'] : null;
+
+				// The tabs of Teams encode it in their URL and urlParams keeps it
+				// encoded. Decoded once only, so that EditorUi.getAccessRequestLink
+				// sees what a second encoding would hide.
+				try
+				{
+					ownerEmail = (ownerEmail != null) ? decodeURIComponent(ownerEmail) : null;
+				}
+				catch (e)
+				{
+					ownerEmail = null;
+				}
+
+				error({message: mxResources.get('fileNotFoundOrDenied'), ownerEmail: ownerEmail});
 			}
 			else
 			{

@@ -852,6 +852,20 @@ BaseFormatPanel = function(format, editorUi, container)
 BaseFormatPanel.prototype.buttonBackgroundColor = 'transparent';
 
 /**
+ * Returns the given name of a property of a shape (the dispName of its
+ * customProperties, or the resource of it) as the panel shows it: as it is
+ * here. A look that writes the names of the panel in another case changes it
+ * (the sentence case of Fusion, SimpleWording.js), but not the names that
+ * the diagram gives, whose property has userName (see
+ * EditorUi.findCommonProperties). The optional prop is the property of the
+ * name.
+ */
+BaseFormatPanel.prototype.getPropertyName = function(name, prop)
+{
+	return name;
+};
+
+/**
  * Install input handler. The returned update function takes an optional
  * stepped argument which is true if the value was changed by a stepper.
  */
@@ -872,6 +886,15 @@ BaseFormatPanel.prototype.installInputHandler = function(input, key, defaultValu
 	
 	var update = mxUtils.bind(this, function(evt, stepped)
 	{
+		// The focus leaving a field that the user did not change writes
+		// nothing, as its value may be older than that of the cells
+		if (Format.isUntouchedBlur(input, evt))
+		{
+			mxEvent.consume(evt);
+
+			return;
+		}
+
 		var value = (isFloat) ? parseFloat(input.value) : parseInt(input.value);
 
 		if (useUnits)
@@ -879,7 +902,20 @@ BaseFormatPanel.prototype.installInputHandler = function(input, key, defaultValu
 			value = this.fromUnit(value);
 		}
 
-		if (value != lastValue)
+		// A field of different values (Mixed, see Format.addMixedValue)
+		// without a number is not set to the default, and a typed or stepped
+		// value applies to all cells of different values, also if it is the
+		// last or the default (a stepped value has ended Mixed in the setter)
+		if (isNaN(value) && input.formatMixed)
+		{
+			mxEvent.consume(evt);
+
+			return;
+		}
+
+		var mixed = this.isMixedStyleValue(ui.getSelectionState(), key, defaultValue);
+
+		if (mixed || value != lastValue)
 		{
 			lastValue = value;
 
@@ -912,7 +948,7 @@ BaseFormatPanel.prototype.installInputHandler = function(input, key, defaultValu
 					updating = false;
 				}
 			}
-			else if (value != mxUtils.getValue(ui.getSelectionState().style, key, defaultValue))
+			else if (mixed || value != mxUtils.getValue(ui.getSelectionState().style, key, defaultValue))
 			{
 				if (graph.isEditing())
 				{
@@ -1028,6 +1064,7 @@ BaseFormatPanel.prototype.installInputHandler = function(input, key, defaultValu
 		}));
 	}
 	
+	Format.trackFieldEdits(input);
 	mxEvent.addListener(input, 'change', update);
 	mxEvent.addListener(input, 'blur', update);
 
@@ -1353,12 +1390,26 @@ BaseFormatPanel.prototype.createStepper = function(input, update, step, disableF
 	down.style.backgroundImage = 'url(' + Editor.arrowDownImage + ')';
 	stepper.appendChild(down);
 
+	// A field of different values (Format.setFieldMixed) without a number
+	// (empty, a space or a letter), which the given function would step
+	// from 0 and set every selected cell to the same value
+	function isMixedWithoutNumber()
+	{
+		return input.formatMixed && !/\d/.test(input.value);
+	};
+
 	function changeValue(increment, localDefaultValue, evt)
 	{
 		// Values that are not a single number (eg. CSS-style shorthands)
-		// are stepped by the given function instead
+		// are stepped by the given function instead, but not in a field
+		// of different values without a number
 		if (changeFn != null)
 		{
+			if (isMixedWithoutNumber())
+			{
+				return;
+			}
+
 			changeFn(increment);
 
 			if (update != null)
@@ -1429,7 +1480,34 @@ BaseFormatPanel.prototype.createStepper = function(input, update, step, disableF
 			mxEvent.consume(evt);
 		}
 	});
-	
+
+	// The mouse wheel over the input with the focus (or over its stepper, which
+	// lies over the end of the input in Simple) steps the value like the
+	// stepper, with Shift by ten steps like Shift and a click on the stepper
+	this.addStepperWheelHandler(input, function()
+	{
+		// The values that changeValue steps: any with a function unless it
+		// has different values and no number, an empty field from the
+		// default unless it has different values (Mixed), else a number
+		// (Mixed returns the unit without a number)
+		if (changeFn != null)
+		{
+			return !isMixedWithoutNumber();
+		}
+		else if (input.value == '')
+		{
+			return !input.formatMixed;
+		}
+		else
+		{
+			return !isNaN((isFloat) ? parseFloat(input.value) : parseInt(input.value));
+		}
+	}, function(up, shift, evt)
+	{
+		var increment = (shift) ? bigStep : step;
+		changeValue((up) ? increment : -increment, (up) ? '0' : '2', evt);
+	}, stepper);
+
 	// Disables transfer of focus to DIV but also :active CSS
 	// so it's only used for fontSize where the focus should
 	// stay on the selected text, but not for any other input.
@@ -1473,6 +1551,147 @@ BaseFormatPanel.prototype.createStepper = function(input, update, step, disableF
 	}
 	
 	return stepper;
+};
+
+/**
+ * Distance in pixels of the small deltas of a wheel gesture (trackpads, the
+ * accelerated mouse wheels of macOS) for one step of a number field in
+ * addStepperWheelHandler, after the step at the start of the gesture. A
+ * notch of a mouse wheel is 40 (Chromium and Safari on macOS) to 120 pixels
+ * or a line, which counts as this distance, so it steps once. Default is 40.
+ */
+BaseFormatPanel.prototype.wheelStepDistance = 40;
+
+/**
+ * Time in milliseconds without wheel events after which the next wheel event
+ * over a number field starts a new gesture, which steps at once (as
+ * Graph.prototype.wheelGestureDelay). Default is 250.
+ */
+BaseFormatPanel.prototype.wheelStepDelay = 250;
+
+/**
+ * The wheel gesture over the number fields of the panels: the time of its
+ * last event, the sum of the deltas since its last step, its field and the
+ * identity of the field (getWheelFieldKey). It is shared, as a step can build
+ * the panel again with a new field under the pointer.
+ */
+BaseFormatPanel.wheelGesture = {time: null, sum: 0, input: null, key: null};
+
+/**
+ * Returns the identity of the given number field for a wheel gesture that
+ * goes on in the panel that a step builds again: its name and its index among
+ * the visible fields of the panel with that name, as Format.captureFocus and
+ * Format.restoreFocus identify a field, or null for a field without a name or
+ * outside of the panel.
+ */
+BaseFormatPanel.prototype.getWheelFieldKey = function(input)
+{
+	var name = Format.getFieldName(input);
+	var format = this.format;
+
+	return (name != null && format != null && format.container != null &&
+		format.container.contains(input)) ? name + '\n' +
+		mxUtils.indexOf(format.getFields(name), input) : null;
+};
+
+/**
+ * Steps the value of the given number field with the mouse wheel while the
+ * field has the focus (jgraph/drawio-desktop#2624): up for the wheel up,
+ * down for the wheel down, by ten steps with Shift. stepFn(up, shift, evt)
+ * applies a step as the stepper does. A notch of a mouse wheel and a line
+ * step once (at most one step per event). The small deltas of trackpads add
+ * up: the first event of a gesture steps, then one step per
+ * wheelStepDistance pixels in the same direction, the rest after a step
+ * counts for the next one (an approximation, as browsers do not tell mouse
+ * wheels and trackpads apart, see Graph.trackpadDetection; slow notches with
+ * small deltas step once each as they start a gesture). A gesture goes on in
+ * the field that a step builds again (getWheelFieldKey); another field
+ * starts a new one. The wheel over the given stepper (optional), which
+ * lies over the end of the field in Simple, does the same as over the field.
+ * With Shift a wheel event without a vertical delta
+ * uses its horizontal delta, as macOS and some browsers turn the wheel into
+ * a horizontal one with Shift. Without the focus, in a field that cannot
+ * step (canStep returns false, eg. for different values), in a disabled or
+ * read-only field, for horizontal deltas without Shift and with Ctrl
+ * (the pinch of trackpads), Alt or Meta the event is not handled and the
+ * wheel scrolls the panel or zooms as before.
+ */
+BaseFormatPanel.prototype.addStepperWheelHandler = function(input, canStep, stepFn, stepper)
+{
+	var gesture = BaseFormatPanel.wheelGesture;
+	var panel = this;
+	var distance = this.wheelStepDistance;
+	var delay = this.wheelStepDelay;
+
+	var handler = function(evt)
+	{
+		if (document.activeElement == input && !input.disabled && !input.readOnly &&
+			!mxEvent.isControlDown(evt) && !mxEvent.isAltDown(evt) &&
+			!mxEvent.isMetaDown(evt) && canStep())
+		{
+			// Reads deltaMode before the deltas, as Firefox converts the
+			// lines of mouse wheels to pixels otherwise
+			var mode = evt.deltaMode;
+			var dx = evt.deltaX || 0;
+			var delta = evt.deltaY || 0;
+			var shift = mxEvent.isShiftDown(evt);
+
+			if (delta == 0 && shift)
+			{
+				delta = dx;
+			}
+			else if (Math.abs(dx) > Math.abs(delta))
+			{
+				// Sideways (eg. the swipe of a trackpad between pages)
+				delta = 0;
+			}
+
+			if (delta != 0 && isFinite(delta))
+			{
+				// Lines and pages count as one step
+				var px = (mode == 1 || mode == 2) ? delta * distance : delta;
+				var time = evt.timeStamp;
+
+				var start = gesture.time == null || !(time >= gesture.time) ||
+					time - gesture.time > delay;
+
+				if (gesture.input != input)
+				{
+					// The same field built again by a step (the field of the
+					// gesture is no longer in the page, and the new one has its
+					// name and index) goes on with the gesture, another field
+					// starts a new one
+					var key = panel.getWheelFieldKey(input);
+					start = start || gesture.input == null || key == null || key != gesture.key ||
+						document.body.contains(gesture.input);
+					gesture.input = input;
+					gesture.key = key;
+				}
+
+				gesture.time = time;
+
+				// A change of the direction starts the sum again
+				gesture.sum = (!start && (gesture.sum < 0) == (px < 0)) ? gesture.sum + px : px;
+
+				if (start || Math.abs(gesture.sum) >= distance)
+				{
+					// The rest below one step counts for the next one (at most
+					// one step per event, the step at the start keeps nothing)
+					gesture.sum = (start) ? 0 : gesture.sum % distance;
+					stepFn(delta < 0, shift, evt);
+				}
+
+				mxEvent.consume(evt);
+			}
+		}
+	};
+
+	mxEvent.addListener(input, 'wheel', handler);
+
+	if (stepper != null)
+	{
+		mxEvent.addListener(stepper, 'wheel', handler);
+	}
 };
 
 /**
@@ -2311,9 +2530,6 @@ Format.addMixedValue = function(input, unit)
 
 	if (desc != null && typeof desc.get === 'function' && typeof desc.set === 'function')
 	{
-		// The placeholder of the field before it was mixed
-		var placeholder = null;
-
 		// The value that the panel set while the field is mixed and the user
 		// has not edited it, which the getter returns for the empty field
 		var mixedValue = null;
@@ -2362,34 +2578,92 @@ Format.addMixedValue = function(input, unit)
 				mixedValue = (restore) ? lastMixedValue : ((mixed) ? String(value) : null);
 				lastMixedValue = (mixed) ? mixedValue : lastMixedValue;
 				desc.set.call(this, (mixed) ? '' : value);
-
-				if (mixed && !this.formatMixed)
-				{
-					placeholder = this.getAttribute('placeholder');
-					var text = mxResources.get('mixed');
-
-					if (text != null)
-					{
-						this.setAttribute('placeholder', text);
-					}
-
-					this.formatMixed = true;
-				}
-				else if (!mixed && this.formatMixed)
-				{
-					if (placeholder != null)
-					{
-						this.setAttribute('placeholder', placeholder);
-					}
-					else
-					{
-						this.removeAttribute('placeholder');
-					}
-
-					this.formatMixed = false;
-				}
+				Format.setFieldMixed(this, mixed);
 			}
 		});
+	}
+};
+
+/**
+ * Shows the placeholder Mixed in the given field if mixed is true (the
+ * selected cells have different values) and its placeholder of before
+ * otherwise. The field has formatMixed while it is mixed. The fields of a
+ * unit get it from their value (Format.addMixedValue); a field without a
+ * unit (eg. the label padding) is set to an empty value and mixed by its
+ * panel, which ends it when it writes a value, and its handlers change
+ * nothing while it is mixed and empty.
+ */
+Format.setFieldMixed = function(input, mixed)
+{
+	if (mixed && !input.formatMixed)
+	{
+		input.formatPlaceholder = input.getAttribute('placeholder');
+		var text = mxResources.get('mixed');
+
+		if (text != null)
+		{
+			input.setAttribute('placeholder', text);
+		}
+
+		input.formatMixed = true;
+	}
+	else if (!mixed && input.formatMixed)
+	{
+		if (input.formatPlaceholder != null)
+		{
+			input.setAttribute('placeholder', input.formatPlaceholder);
+		}
+		else
+		{
+			input.removeAttribute('placeholder');
+		}
+
+		input.formatPlaceholder = null;
+		input.formatMixed = false;
+	}
+};
+
+/**
+ * Keeps in formatEdited of the given field if the user changed its text
+ * (typing, pasting, cutting) since it got the focus or since a handler of
+ * the panel took its value (see Format.isUntouchedBlur).
+ */
+Format.trackFieldEdits = function(input)
+{
+	mxEvent.addListener(input, 'focus', function()
+	{
+		input.formatEdited = false;
+	});
+
+	mxEvent.addListener(input, 'input', function()
+	{
+		input.formatEdited = true;
+	});
+};
+
+/**
+ * Returns true if the given event is the focus leaving the given field (see
+ * Format.trackFieldEdits) that the user did not change since it got the
+ * focus or since a handler took its value. Its handler writes nothing then,
+ * as the value of the field may be older than that of the cells: a change
+ * of the model while the field has the focus (eg. by another user, another
+ * control or Undo) does not show in the field and builds the panel again,
+ * which removes the field and runs its blur, and the value of before would
+ * apply to all cells, which may have different values now (Mixed). Any
+ * other event takes the value (a typed value on change, a step of the
+ * wheel, the stepper or the arrow keys), and the next blur is untouched.
+ */
+Format.isUntouchedBlur = function(input, evt)
+{
+	if (evt != null && evt.type == 'blur' && !input.formatEdited)
+	{
+		return true;
+	}
+	else
+	{
+		input.formatEdited = false;
+
+		return false;
 	}
 };
 
@@ -2448,6 +2722,58 @@ BaseFormatPanel.prototype.addGenericInput = function(container, unit, left, widt
 };
 
 /**
+ * Returns true if the cells of the given selection state have different
+ * values of the given key in their styles (the given default for none). The
+ * merged style of the selection state has no value then.
+ */
+BaseFormatPanel.prototype.isMixedStyleValue = function(ss, key, defaultValue)
+{
+	if (ss.style == null || ss.style[key] == null)
+	{
+		var graph = this.editorUi.editor.graph;
+		var first = null;
+
+		for (var i = 0; i < ss.cells.length; i++)
+		{
+			var state = graph.view.getState(ss.cells[i]);
+			var style = (state != null) ? state.style : graph.getCellStyle(ss.cells[i]);
+			var value = String(mxUtils.getValue(style, key, defaultValue));
+
+			if (i == 0)
+			{
+				first = value;
+			}
+			else if (value != first)
+			{
+				return true;
+			}
+		}
+	}
+
+	return false;
+};
+
+/**
+ * Returns the value of the given key of the selection state for a field of
+ * the unit of the panel (Format.addMixedValue): the unit without a number
+ * (Mixed) for cells of different values (the given default for none), an
+ * empty value for one that is not a number.
+ */
+BaseFormatPanel.prototype.getUnitFieldValue = function(ss, key, defaultValue)
+{
+	if (this.isMixedStyleValue(ss, key, defaultValue))
+	{
+		return ' ' + this.getUnit();
+	}
+	else
+	{
+		var tmp = parseFloat(mxUtils.getValue(ss.style, key, defaultValue));
+
+		return (isNaN(tmp)) ? '' : this.inUnit(tmp) + ' ' + this.getUnit();
+	}
+};
+
+/**
  * 
  */
 BaseFormatPanel.prototype.createRelativeOption = function(label, key, width, handler, init)
@@ -2462,19 +2788,66 @@ BaseFormatPanel.prototype.createRelativeOption = function(label, key, width, han
 	div.setAttribute('title', label);
 	div.style.fontWeight = 'bold';
 
+	// If the user changed the text of the field since it got the focus or
+	// was last shown again (typing, pasting, cutting)
+	var editedSinceShown = false;
+
 	var update = mxUtils.bind(this, function(evt)
 	{
 		if (handler != null)
 		{
 			handler(input);
 		}
+		else if (evt != null && evt.type == 'blur' && !editedSinceShown)
+		{
+			// The focus leaving a field that the user did not change writes
+			// nothing, as its value may be older than that of the cells: a
+			// change of the model while the field has the focus (eg. by
+			// another user, another control or Undo) does not show in it
+			// and builds the panel again, which removes the field and runs
+			// its blur. The field shows the cells again.
+			if (listener != null)
+			{
+				listener(null, null, true);
+			}
+		}
 		else
 		{
+			editedSinceShown = false;
 			var value = parseInt(input.value);
+
+			// A field of different values (Mixed, see the listener below)
+			// that the user did not change changes nothing, and text that
+			// is no number typed into it shows Mixed again
+			if (isNaN(value) && input.formatMixed)
+			{
+				if (listener != null)
+				{
+					listener(null, null, true);
+				}
+
+				mxEvent.consume(evt);
+
+				return;
+			}
+
 			value = Math.min(100, Math.max(0, (isNaN(value)) ? 100 : value));
-			var state = graph.view.getState(ui.getSelectionState().cells[0]);
-			
-			if (state != null && value != mxUtils.getValue(state.style, key, 100))
+			var cells = ui.getSelectionState().cells;
+			var changed = false;
+
+			// A value that any of the cells does not have applies to all of
+			// them: the first one may have it where the cells have different
+			// values, also after a step of the wheel, the stepper or the
+			// arrow keys over a number typed into the Mixed field, which
+			// shows the value of the step and is no longer Mixed
+			for (var i = 0; i < cells.length && !changed; i++)
+			{
+				var state = graph.view.getState(cells[i]);
+				var style = (state != null) ? state.style : graph.getCellStyle(cells[i]);
+				changed = value != mxUtils.getValue(style, key, 100);
+			}
+
+			if (changed)
 			{
 				// Removes entry in style (assumes 100 is default for relative values)
 				if (value == 100)
@@ -2482,7 +2855,6 @@ BaseFormatPanel.prototype.createRelativeOption = function(label, key, width, han
 					value = null;
 				}
 				
-				var cells = ui.getSelectionState().cells;
 				var keys = [key];
 				var values = [value];
 
@@ -2528,7 +2900,13 @@ BaseFormatPanel.prototype.createRelativeOption = function(label, key, width, han
 			{
 				var ss = ui.getSelectionState();
 				var tmp = parseInt(mxUtils.getValue(ss.style, key, 100));
-				input.value = (isNaN(tmp)) ? '' : tmp + ' %';
+				editedSinceShown = false;
+
+				// Cells with different values say Mixed (the unit without a
+				// number, see Format.addMixedValue), so that the stepper, the
+				// arrow keys and the wheel do not set them all to one value
+				input.value = (this.isMixedStyleValue(ss, key, 100)) ? ' %' :
+					((isNaN(tmp)) ? '' : tmp + ' %');
 			}
 		});
 		
@@ -2551,6 +2929,11 @@ BaseFormatPanel.prototype.createRelativeOption = function(label, key, width, han
 		this.listeners.push({destroy: function() { graph.getModel().removeListener(listener); }});
 		listener();
 	}
+
+	mxEvent.addListener(input, 'input', function()
+	{
+		editedSinceShown = true;
+	});
 
 	mxEvent.addListener(input, 'blur', update);
 	mxEvent.addListener(input, 'change', update);
@@ -3620,8 +4003,10 @@ ArrangePanel.prototype.addAngle = function(div)
 
 				// A stored negative angle (eg. of an older file) as the same
 				// turn between 0 and 360, as the field stores it, and none for
-				// one that is not a finite number (eg. Infinity)
-				input.value = (isFinite(tmp)) ? mxUtils.normalizeAngle(tmp)  + '°' : '';
+				// one that is not a finite number (eg. Infinity), and Mixed for
+				// cells of different angles
+				input.value = (this.isMixedStyleValue(ss, mxConstants.STYLE_ROTATION, 0)) ? '°' :
+					((isFinite(tmp)) ? mxUtils.normalizeAngle(tmp)  + '°' : '');
 			}
 		});
 	
@@ -4660,11 +5045,32 @@ ArrangePanel.prototype.addArrowGeometry = function(container)
 
 	widthUpdate = mxUtils.bind(this, function(evt)
 	{
+		// The focus leaving the untouched field writes nothing
+		if (Format.isUntouchedBlur(width, evt))
+		{
+			mxEvent.consume(evt);
+
+			return;
+		}
+
 		// Maximum stroke width is 999
 		var value = parseInt(width.value);
+
+		// Mixed without a number changes nothing, a typed value applies to all
+		if (isNaN(value) && width.formatMixed)
+		{
+			mxEvent.consume(evt);
+
+			return;
+		}
+
 		value = Math.min(999, Math.max(1, (isNaN(value)) ? 1 : value));
 
-		if (value != mxUtils.getValue(rect.style, 'width', mxCellRenderer.defaultShapes['flexArrow'].prototype.defaultWidth))
+		var defaultWidth = mxCellRenderer.defaultShapes['flexArrow'].prototype.defaultWidth;
+
+		// Arrows of different widths take a typed or stepped value
+		if (this.isMixedStyleValue(rect, 'width', defaultWidth) ||
+			value != mxUtils.getValue(rect.style, 'width', defaultWidth))
 		{
 			var cells = ui.getSelectionState().cells;
 			graph.setCellStyles('width', value, cells);
@@ -4676,6 +5082,7 @@ ArrangePanel.prototype.addArrowGeometry = function(container)
 		mxEvent.consume(evt);
 	});
 
+	Format.trackFieldEdits(width);
 	mxEvent.addListener(width, 'blur', widthUpdate);
 	mxEvent.addListener(width, 'change', widthUpdate);
 
@@ -4685,9 +5092,11 @@ ArrangePanel.prototype.addArrowGeometry = function(container)
 
 		if (force || document.activeElement != width)
 		{
-			var value = mxUtils.getValue(rect.style, 'width',
-				mxCellRenderer.defaultShapes['flexArrow'].prototype.defaultWidth);
-			width.value = value + ' pt';
+			var defaultWidth = mxCellRenderer.defaultShapes['flexArrow'].prototype.defaultWidth;
+
+			// Mixed for arrows of different widths
+			width.value = ((this.isMixedStyleValue(rect, 'width', defaultWidth)) ? '' :
+				mxUtils.getValue(rect.style, 'width', defaultWidth)) + ' pt';
 		}
 	});
 
@@ -4731,8 +5140,10 @@ ArrangePanel.prototype.addTaperedArrowGeometry = function(container)
 		{
 			if (force || document.activeElement != inputs[i])
 			{
+				// Mixed for arrows of different widths
 				var tmp = parseFloat(mxUtils.getValue(ss.style, keys[i], defaults[i]));
-				inputs[i].value = (isNaN(tmp)) ? '' : tmp + ' pt';
+				inputs[i].value = (this.isMixedStyleValue(ss, keys[i], defaults[i])) ? ' pt' :
+					((isNaN(tmp)) ? '' : tmp + ' pt');
 			}
 		}
 	});
@@ -4745,11 +5156,15 @@ ArrangePanel.prototype.addTaperedArrowGeometry = function(container)
 			var input = inputs[index];
 			var value = parseFloat(input.value);
 
-			if (!isNaN(value))
+			// The focus leaving the untouched field writes nothing
+			if (!Format.isUntouchedBlur(input, evt) && !isNaN(value))
 			{
 				value = Math.min(999, Math.max(0, value));
 
-				if (value != parseFloat(mxUtils.getValue(ss.style, keys[index], defaults[index])))
+				// A typed or stepped value applies to all arrows of different
+				// widths (Mixed)
+				if (this.isMixedStyleValue(ss, keys[index], defaults[index]) ||
+					value != parseFloat(mxUtils.getValue(ss.style, keys[index], defaults[index])))
 				{
 					graph.setCellStyles(keys[index], value, ss.cells);
 					ui.fireEvent(new mxEventObject('styleChanged', 'keys', [keys[index]],
@@ -4769,6 +5184,7 @@ ArrangePanel.prototype.addTaperedArrowGeometry = function(container)
 		input.setAttribute('title', titles[i]);
 		inputs.push(input);
 		this.addLabel(div, titles[i], (i == 0) ? 87 : 16, 64).style.marginTop = '26px';
+		Format.trackFieldEdits(input);
 		mxEvent.addListener(input, 'blur', update);
 		mxEvent.addListener(input, 'change', update);
 		this.addKeyHandler(input, listener);
@@ -5755,6 +6171,9 @@ TextFormatPanel.prototype.addFont = function(container)
 	input.style.width = '52px';
 	input.setAttribute('title', mxResources.get('fontSize'));
 	stylePanel2.appendChild(input);
+
+	// Mixed for cells of different font sizes (see installInputHandler)
+	Format.addMixedValue(input, Editor.fontSizeUnit);
 	
 	var inputUpdate = this.installInputHandler(input, mxConstants.STYLE_FONTSIZE,
 		Menus.prototype.defaultFontSize, 1, 999, ' ' + Editor.fontSizeUnit, function(fontSize)
@@ -6255,10 +6674,28 @@ TextFormatPanel.prototype.addFont = function(container)
 
 	var labelWidthUpdate = mxUtils.bind(this, function(evt)
 	{
+		// The focus leaving the untouched field writes nothing
+		if (Format.isUntouchedBlur(labelWidth, evt))
+		{
+			mxEvent.consume(evt);
+
+			return;
+		}
+
 		var value = (this.isFloatUnit()) ? parseFloat(labelWidth.value) : parseInt(labelWidth.value);
+
+		// Mixed without a number changes nothing, a typed value applies to all
+		if (isNaN(value) && labelWidth.formatMixed)
+		{
+			mxEvent.consume(evt);
+
+			return;
+		}
+
 		value = (isNaN(value)) ? null : Math.max(1, this.fromUnit(value));
 
-		if (value != mxUtils.getValue(ui.getSelectionState().style, mxConstants.STYLE_LABEL_WIDTH, null))
+		if (this.isMixedStyleValue(ui.getSelectionState(), mxConstants.STYLE_LABEL_WIDTH, '') ||
+			value != mxUtils.getValue(ui.getSelectionState().style, mxConstants.STYLE_LABEL_WIDTH, null))
 		{
 			if (graph.isEditing())
 			{
@@ -6290,6 +6727,7 @@ TextFormatPanel.prototype.addFont = function(container)
 	}, this.getUnitStep(), null, null, this.isFloatUnit());
 	labelWidth.setAttribute('title', mxResources.get('labelWidth'));
 
+	Format.trackFieldEdits(labelWidth);
 	mxEvent.addListener(labelWidth, 'change', labelWidthUpdate);
 	mxEvent.addListener(labelWidth, 'blur', labelWidthUpdate);
 
@@ -6310,8 +6748,26 @@ TextFormatPanel.prototype.addFont = function(container)
 
 	var labelPaddingUpdate = mxUtils.bind(this, function(evt)
 	{
+		// The focus leaving the untouched field writes nothing
+		if (Format.isUntouchedBlur(labelPadding, evt))
+		{
+			mxEvent.consume(evt);
+
+			return;
+		}
+
 		var tokens = labelPadding.value.match(/\d*\.?\d+/g);
 		var value = (tokens != null) ? tokens.slice(0, 4).map(Number).join(' ') : null;
+
+		// Mixed without a number changes nothing and shows Mixed again (eg.
+		// for a space), a typed value applies to all
+		if (tokens == null && labelPadding.formatMixed)
+		{
+			labelPadding.value = '';
+			mxEvent.consume(evt);
+
+			return;
+		}
 
 		// An all-zero value is the default and removes the style
 		if (mxUtils.parseCssSpacing(value) == null)
@@ -6319,7 +6775,8 @@ TextFormatPanel.prototype.addFont = function(container)
 			value = null;
 		}
 
-		if (value != mxUtils.getValue(ui.getSelectionState().style, mxConstants.STYLE_LABEL_PADDING, null))
+		if (this.isMixedStyleValue(ui.getSelectionState(), mxConstants.STYLE_LABEL_PADDING, '') ||
+			value != mxUtils.getValue(ui.getSelectionState().style, mxConstants.STYLE_LABEL_PADDING, null))
 		{
 			if (graph.isEditing())
 			{
@@ -6342,6 +6799,7 @@ TextFormatPanel.prototype.addFont = function(container)
 		}
 
 		labelPadding.value = (value == null) ? '' : value;
+		Format.setFieldMixed(labelPadding, false);
 		mxEvent.consume(evt);
 	});
 
@@ -6369,6 +6827,7 @@ TextFormatPanel.prototype.addFont = function(container)
 	labelPaddingStepper.style.left = (216 - 16) + 'px';
 	labelPaddingPanel.appendChild(labelPaddingStepper);
 
+	Format.trackFieldEdits(labelPadding);
 	mxEvent.addListener(labelPadding, 'change', labelPaddingUpdate);
 	mxEvent.addListener(labelPadding, 'blur', labelPaddingUpdate);
 
@@ -6791,7 +7250,8 @@ TextFormatPanel.prototype.addFont = function(container)
 		if (force || document.activeElement != input)
 		{
 			var tmp = parseFloat(mxUtils.getValue(ss.style, mxConstants.STYLE_FONTSIZE, Menus.prototype.defaultFontSize));
-			input.value = (isNaN(tmp)) ? '' : tmp + ' ' + Editor.fontSizeUnit;
+			input.value = (this.isMixedStyleValue(ss, mxConstants.STYLE_FONTSIZE, Menus.prototype.defaultFontSize)) ?
+				' ' + Editor.fontSizeUnit : ((isNaN(tmp)) ? '' : tmp + ' ' + Editor.fontSizeUnit);
 		}
 		
 		var align = mxUtils.getValue(ss.style, mxConstants.STYLE_ALIGN, mxConstants.ALIGN_CENTER);
@@ -6867,45 +7327,42 @@ TextFormatPanel.prototype.addFont = function(container)
 			dirSelect.value = 'vertical-rightToLeft';
 		}
 		
+		// Mixed for cells of different values (see getUnitFieldValue)
 		if (force || document.activeElement != globalSpacing)
 		{
-			var tmp = parseFloat(mxUtils.getValue(ss.style, mxConstants.STYLE_SPACING, 2));
-			globalSpacing.value = (isNaN(tmp)) ? '' : this.inUnit(tmp) + ' ' + this.getUnit();
+			globalSpacing.value = this.getUnitFieldValue(ss, mxConstants.STYLE_SPACING, 2);
 		}
 
 		if (force || document.activeElement != topSpacing)
 		{
-			var tmp = parseFloat(mxUtils.getValue(ss.style, mxConstants.STYLE_SPACING_TOP, 0));
-			topSpacing.value = (isNaN(tmp)) ? '' : this.inUnit(tmp) + ' ' + this.getUnit();
+			topSpacing.value = this.getUnitFieldValue(ss, mxConstants.STYLE_SPACING_TOP, 0);
 		}
 		
 		if (force || document.activeElement != rightSpacing)
 		{
-			var tmp = parseFloat(mxUtils.getValue(ss.style, mxConstants.STYLE_SPACING_RIGHT, 0));
-			rightSpacing.value = (isNaN(tmp)) ? '' : this.inUnit(tmp) + ' ' + this.getUnit();
+			rightSpacing.value = this.getUnitFieldValue(ss, mxConstants.STYLE_SPACING_RIGHT, 0);
 		}
 		
 		if (force || document.activeElement != bottomSpacing)
 		{
-			var tmp = parseFloat(mxUtils.getValue(ss.style, mxConstants.STYLE_SPACING_BOTTOM, 0));
-			bottomSpacing.value = (isNaN(tmp)) ? '' : this.inUnit(tmp) + ' ' + this.getUnit();
+			bottomSpacing.value = this.getUnitFieldValue(ss, mxConstants.STYLE_SPACING_BOTTOM, 0);
 		}
 		
 		if (force || document.activeElement != leftSpacing)
 		{
-			var tmp = parseFloat(mxUtils.getValue(ss.style, mxConstants.STYLE_SPACING_LEFT, 0));
-			leftSpacing.value = (isNaN(tmp)) ? '' : this.inUnit(tmp) + ' ' + this.getUnit();
+			leftSpacing.value = this.getUnitFieldValue(ss, mxConstants.STYLE_SPACING_LEFT, 0);
 		}
 
 		if (force || document.activeElement != labelWidth)
 		{
-			var tmp = parseFloat(mxUtils.getValue(ss.style, mxConstants.STYLE_LABEL_WIDTH, ''));
-			labelWidth.value = (isNaN(tmp)) ? '' : this.inUnit(tmp) + ' ' + this.getUnit();
+			labelWidth.value = this.getUnitFieldValue(ss, mxConstants.STYLE_LABEL_WIDTH, '');
 		}
 
 		if (force || document.activeElement != labelPadding)
 		{
-			labelPadding.value = mxUtils.getValue(ss.style, mxConstants.STYLE_LABEL_PADDING, '');
+			var mixedPadding = this.isMixedStyleValue(ss, mxConstants.STYLE_LABEL_PADDING, '');
+			labelPadding.value = (mixedPadding) ? '' : mxUtils.getValue(ss.style, mxConstants.STYLE_LABEL_PADDING, '');
+			Format.setFieldMixed(labelPadding, mixedPadding);
 		}
 
 		labelPaddingPanel.style.display = (mxUtils.getValue(ss.style, mxConstants.STYLE_LABEL_BACKGROUNDCOLOR,
@@ -6914,8 +7371,7 @@ TextFormatPanel.prototype.addFont = function(container)
 
 		if (force || document.activeElement != labelBorderWidth)
 		{
-			var tmp = parseFloat(mxUtils.getValue(ss.style, mxConstants.STYLE_LABEL_BORDER_WIDTH, 1));
-			labelBorderWidth.value = (isNaN(tmp)) ? '' : this.inUnit(tmp) + ' ' + this.getUnit();
+			labelBorderWidth.value = this.getUnitFieldValue(ss, mxConstants.STYLE_LABEL_BORDER_WIDTH, 1);
 		}
 
 		labelBorderWidthPanel.style.display = (mxUtils.getValue(ss.style,
@@ -8086,7 +8542,7 @@ StyleFormatPanel.prototype.getCustomColors = function()
 					prop.subDefVal : prop.defVal;
 				defaultColor = (defaultColor != null) ?
 					defaultColor : graph.shapeBackgroundColor;
-				result.push({title: prop.dispName,
+				result.push({title: this.getPropertyName(prop.dispName, prop),
 					defaultValue: defaultColor,
 					defaultColorValue: (prop.defaultColor != null) ?
 						prop.defaultColor : defaultColor,
@@ -8427,13 +8883,36 @@ StyleFormatPanel.prototype.addStroke = function(container)
 	altInput.style.left = '144px';
 	altStylePanel.appendChild(altInput);
 
+	// Mixed for cells of different widths, which the wheel, the stepper, the
+	// arrow keys and the focus leaving the field do not change
+	Format.addMixedValue(input, this.getUnit());
+	Format.addMixedValue(altInput, this.getUnit());
+
 	function update(evt)
 	{
+		// The focus leaving the untouched field writes nothing
+		if (Format.isUntouchedBlur(input, evt))
+		{
+			mxEvent.consume(evt);
+
+			return;
+		}
+
 		// Maximum stroke width is 999
 		var value = panel.fromUnit(parseFloat(input.value));
+
+		if (isNaN(value) && input.formatMixed)
+		{
+			mxEvent.consume(evt);
+
+			return;
+		}
+
 		value = Math.min(999, Math.max(0, (isNaN(value)) ? 1 : value));
 		
-		if (value != mxUtils.getValue(ss.style, mxConstants.STYLE_STROKEWIDTH, 1))
+		// Cells of different widths take a typed or stepped value (Mixed)
+		if (panel.isMixedStyleValue(ss, mxConstants.STYLE_STROKEWIDTH, 1) ||
+			value != mxUtils.getValue(ss.style, mxConstants.STYLE_STROKEWIDTH, 1))
 		{
 			graph.setCellStyles(mxConstants.STYLE_STROKEWIDTH, value, ss.cells);
 			ui.fireEvent(new mxEventObject('styleChanged', 'keys', [mxConstants.STYLE_STROKEWIDTH],
@@ -8446,11 +8925,28 @@ StyleFormatPanel.prototype.addStroke = function(container)
 
 	function altUpdate(evt)
 	{
+		// The focus leaving the untouched field writes nothing
+		if (Format.isUntouchedBlur(altInput, evt))
+		{
+			mxEvent.consume(evt);
+
+			return;
+		}
+
 		// Maximum stroke width is 999
 		var value = panel.fromUnit(parseFloat(altInput.value));
+
+		if (isNaN(value) && altInput.formatMixed)
+		{
+			mxEvent.consume(evt);
+
+			return;
+		}
+
 		value = Math.min(999, Math.max(0, (isNaN(value)) ? 1 : value));
 		
-		if (value != mxUtils.getValue(ss.style, mxConstants.STYLE_STROKEWIDTH, 1))
+		if (panel.isMixedStyleValue(ss, mxConstants.STYLE_STROKEWIDTH, 1) ||
+			value != mxUtils.getValue(ss.style, mxConstants.STYLE_STROKEWIDTH, 1))
 		{
 			graph.setCellStyles(mxConstants.STYLE_STROKEWIDTH, value, ss.cells);
 			ui.fireEvent(new mxEventObject('styleChanged', 'keys', [mxConstants.STYLE_STROKEWIDTH],
@@ -8469,6 +8965,8 @@ StyleFormatPanel.prototype.addStroke = function(container)
 	altStepper.style.display = altInput.style.display;
 	altStylePanel.appendChild(altStepper);
 	
+	Format.trackFieldEdits(input);
+	Format.trackFieldEdits(altInput);
 	mxEvent.addListener(input, 'blur', update);
 	mxEvent.addListener(input, 'change', update);
 
@@ -8694,17 +9192,20 @@ StyleFormatPanel.prototype.addStroke = function(container)
 	var listener = mxUtils.bind(this, function(sender, evt, force)
 	{
 		ss = ui.getSelectionState();
+		var mixedWidth = this.isMixedStyleValue(ss, mxConstants.STYLE_STROKEWIDTH, 1);
 
 		if (force || document.activeElement != input)
 		{
 			var tmp = parseFloat(mxUtils.getValue(ss.style, mxConstants.STYLE_STROKEWIDTH, 1));
-			input.value = (isNaN(tmp)) ? '' : this.inUnit(tmp) + ' ' + this.getUnit();
+			input.value = (mixedWidth) ? ' ' + this.getUnit() : ((isNaN(tmp)) ? '' :
+				this.inUnit(tmp) + ' ' + this.getUnit());
 		}
 		
 		if (force || document.activeElement != altInput)
 		{
 			var tmp = parseFloat(mxUtils.getValue(ss.style, mxConstants.STYLE_STROKEWIDTH, 1));
-			altInput.value = (isNaN(tmp)) ? '' : this.inUnit(tmp) + ' ' + this.getUnit();
+			altInput.value = (mixedWidth) ? ' ' + this.getUnit() : ((isNaN(tmp)) ? '' :
+				this.inUnit(tmp) + ' ' + this.getUnit());
 		}
 		
 		styleSelect.style.visibility = (ss.edges.length > 0 &&
@@ -8824,34 +9325,30 @@ StyleFormatPanel.prototype.addStroke = function(container)
 			mxUtils.setOpacity(lineEnd, 30);
 		}
 
+		// Mixed for cells of different values (see getUnitFieldValue)
 		if (force || document.activeElement != startSize)
 		{
-			var tmp = parseFloat(mxUtils.getValue(ss.style, mxConstants.STYLE_STARTSIZE, mxConstants.DEFAULT_MARKERSIZE));
-			startSize.value = (isNaN(tmp)) ? '' : this.inUnit(tmp) + ' ' + this.getUnit();
+			startSize.value = this.getUnitFieldValue(ss, mxConstants.STYLE_STARTSIZE, mxConstants.DEFAULT_MARKERSIZE);
 		}
 		
 		if (force || document.activeElement != startSpacing)
 		{
-			var tmp = parseFloat(mxUtils.getValue(ss.style, mxConstants.STYLE_SOURCE_PERIMETER_SPACING, 0));
-			startSpacing.value = (isNaN(tmp)) ? '' : this.inUnit(tmp) + ' ' + this.getUnit();
+			startSpacing.value = this.getUnitFieldValue(ss, mxConstants.STYLE_SOURCE_PERIMETER_SPACING, 0);
 		}
 
 		if (force || document.activeElement != endSize)
 		{
-			var tmp = parseFloat(mxUtils.getValue(ss.style, mxConstants.STYLE_ENDSIZE, mxConstants.DEFAULT_MARKERSIZE));
-			endSize.value = (isNaN(tmp)) ? '' : this.inUnit(tmp) + ' ' + this.getUnit();
+			endSize.value = this.getUnitFieldValue(ss, mxConstants.STYLE_ENDSIZE, mxConstants.DEFAULT_MARKERSIZE);
 		}
 		
-		if (force || document.activeElement != startSpacing)
+		if (force || document.activeElement != endSpacing)
 		{
-			var tmp = parseFloat(mxUtils.getValue(ss.style, mxConstants.STYLE_TARGET_PERIMETER_SPACING, 0));
-			endSpacing.value = (isNaN(tmp)) ? '' : this.inUnit(tmp) + ' ' + this.getUnit();
+			endSpacing.value = this.getUnitFieldValue(ss, mxConstants.STYLE_TARGET_PERIMETER_SPACING, 0);
 		}
 		
 		if (force || document.activeElement != perimeterSpacing)
 		{
-			var tmp = parseFloat(mxUtils.getValue(ss.style, mxConstants.STYLE_PERIMETER_SPACING, 0));
-			perimeterSpacing.value = (isNaN(tmp)) ? '' : this.inUnit(tmp) + ' ' + this.getUnit();
+			perimeterSpacing.value = this.getUnitFieldValue(ss, mxConstants.STYLE_PERIMETER_SPACING, 0);
 		}
 	});
 	
@@ -8966,8 +9463,7 @@ StyleFormatPanel.prototype.addLineJumps = function(container)
 
 			if (force || document.activeElement != jumpSize)
 			{
-				var tmp = parseFloat(mxUtils.getValue(ss.style, 'jumpSize', Graph.defaultJumpSize));
-				jumpSize.value = (isNaN(tmp)) ? '' : this.inUnit(tmp) + ' ' + this.getUnit();
+				jumpSize.value = this.getUnitFieldValue(ss, 'jumpSize', Graph.defaultJumpSize);
 			}
 		});
 
@@ -9038,11 +9534,14 @@ StyleFormatPanel.prototype.addRoutingSpacing = function(container)
 			if (force || document.activeElement != spacing)
 			{
 				// Shows the spacing that routing uses, which is limited to the
-				// range of this input (eg. 999 for 1e300, the default for Infinity)
+				// range of this input (eg. 999 for 1e300, the default for Infinity),
+				// and Mixed for connectors of different spacings
 				var tmp = parseFloat(mxUtils.getValue(ss.style, 'libavoidSpacing', null));
 				tmp = (isFinite(tmp)) ? Math.min(999, Math.max(2, tmp)) :
 					LibavoidRouting.shapeBufferDistance;
-				spacing.value = this.inUnit(tmp) + ' ' + this.getUnit();
+				spacing.value = (this.isMixedStyleValue(ss, 'libavoidSpacing',
+					LibavoidRouting.shapeBufferDistance)) ? ' ' + this.getUnit() :
+					this.inUnit(tmp) + ' ' + this.getUnit();
 			}
 		});
 
@@ -9197,7 +9696,7 @@ StyleFormatPanel.prototype.addEffects = function(div)
 					(typeof(prop.isVisible) !== 'function' ||
 					prop.isVisible(ss, this)))
 				{
-					addOption(prop.dispName, key, prop.defVal ? '1' : '0');
+					addOption(this.getPropertyName(prop.dispName, prop), key, prop.defVal ? '1' : '0');
 				}
 			}
 		}
@@ -9216,7 +9715,9 @@ StyleFormatPanel.prototype.addEffects = function(div)
  * Adds the fine-tuning rows of the flow animation of the selected connectors
  * under the effects in the given panel and returns them, or null if the
  * selection has none: Type (Off, Dashes, Dots and Rings), Speed (Slow to
- * Fast), Direction and for dots and rings Repeat, their count and Size, with
+ * Fast), Direction and for dots and rings Repeat, their count, Size, their
+ * Slot in the flow cycle of the page and the number of Slots of the cycle
+ * (Repeat and the count hide while each connector has a slot), with
  * the style keys and the rules of the flow rows of Fusion
  * (EditorUi.createFlowAnimationModel; the driver, 25 November 2026: "diese
  * optionen fehlen im simple UI. die müssen in allen themes sichtbar sein.").
@@ -9387,19 +9888,23 @@ StyleFormatPanel.prototype.addFlowAnimationRows = function(div)
 	sizeInput.style.width = '52px';
 	sizeField.appendChild(sizeInput);
 
+	// Mixed for connectors of different sizes, which the wheel, the stepper
+	// and the arrow keys do not change
+	Format.addMixedValue(sizeInput, this.getUnit());
+
 	var showSize = mxUtils.bind(this, function()
 	{
 		var value = model.getSize();
-		sizeInput.value = (value != null) ? this.inUnit(Math.round(value * 100) / 100) +
-			' ' + this.getUnit() : '';
+		sizeInput.value = (value != null) ? ((!model.hasSize(value)) ? '' :
+			this.inUnit(Math.round(value * 100) / 100)) + ' ' + this.getUnit() : '';
 	});
 
 	var applySize = mxUtils.bind(this, function(evt)
 	{
 		var value = this.fromUnit(parseFloat(sizeInput.value));
 
-		// The size shown is that of the first connector, so a value that it
-		// already has still applies to the others
+		// Connectors of different sizes show Mixed, and a value that the
+		// first one already has still applies to the others
 		if (isFinite(value) && !model.hasSize(value))
 		{
 			model.setSize(value);
@@ -9420,6 +9925,69 @@ StyleFormatPanel.prototype.addFlowAnimationRows = function(div)
 	sizeField.appendChild(stepper);
 	mxEvent.addListener(sizeInput, 'change', applySize);
 	var sizeRow = addRow(mxResources.get('size'), sizeField);
+
+	// The slot of the connectors in the flow cycle of the page (empty for
+	// none) and the number of slots of the cycle (see Graph.getFlowSlotCycle)
+	var createSlotField = mxUtils.bind(this, function(label, apply)
+	{
+		var field = document.createElement('div');
+		field.style.display = 'flex';
+		field.style.alignItems = 'center';
+		field.style.gap = '2px';
+		var input = document.createElement('input');
+		input.setAttribute('title', label);
+		input.setAttribute('aria-label', label);
+		input.setAttribute('inputmode', 'numeric');
+		input.style.width = '52px';
+		field.appendChild(input);
+
+		var change = function(evt)
+		{
+			var value = parseInt(input.value);
+
+			// The empty field of connectors in different slots (Mixed)
+			// changes nothing, a typed value applies to all
+			if (isNaN(value) && input.formatMixed)
+			{
+				if (evt != null)
+				{
+					mxEvent.consume(evt);
+				}
+
+				return;
+			}
+
+			apply((isFinite(value) && value > 0) ? value : 0);
+			update(null, null, true);
+
+			if (evt != null)
+			{
+				mxEvent.consume(evt);
+			}
+		};
+
+		var stepper = this.createStepper(input, change, 1);
+		stepper.style.position = 'relative';
+		stepper.style.left = '0';
+		field.appendChild(stepper);
+		mxEvent.addListener(input, 'change', change);
+
+		// Escape shows the value of the connectors again (update is defined
+		// after the fields)
+		this.addKeyHandler(input, function(sender, evt, force)
+		{
+			update(sender, evt, force);
+		});
+
+		field.input = input;
+
+		return field;
+	});
+
+	var slotField = createSlotField(mxResources.get('flowSlot'), model.setSlot);
+	var slotRow = addRow(mxResources.get('flowSlot'), slotField);
+	var slotCountField = createSlotField(mxResources.get('flowSlots'), model.setSlotCount);
+	var slotCountRow = addRow(mxResources.get('flowSlots'), slotCountField);
 
 	var update = mxUtils.bind(this, function(sender, evt, force)
 	{
@@ -9465,9 +10033,27 @@ StyleFormatPanel.prototype.addFlowAnimationRows = function(div)
 				showSize();
 			}
 
-			loopRow.setVisible(rings);
-			countRow.setVisible(rings);
+			var slot = model.getSlot();
+
+			if (force || document.activeElement != slotField.input)
+			{
+				// Mixed for connectors in different slots (getSlot is null)
+				slotField.input.value = (slot > 0) ? slot : '';
+				Format.setFieldMixed(slotField.input, slot == null);
+			}
+
+			if (force || document.activeElement != slotCountField.input)
+			{
+				slotCountField.input.value = (slot != 0) ? model.getCycleCount() : '';
+			}
+
+			// Repeat and the count do not apply to connectors in the cycle
+			var slotted = rings && model.hasSlot();
+			loopRow.setVisible(rings && !slotted);
+			countRow.setVisible(rings && !slotted);
 			sizeRow.setVisible(rings);
+			slotRow.setVisible(rings);
+			slotCountRow.setVisible(rings && slot != 0);
 
 			var countLabel = (type == 'dot') ? mxResources.get('dots') :
 				((type == 'ring') ? mxResources.get('rings') : mxResources.get('count'));

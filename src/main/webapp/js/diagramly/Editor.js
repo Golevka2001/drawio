@@ -620,6 +620,15 @@
 	Editor.featureNotAtlassian = {online: true, desktop: true, atlassian: false, embed: true};
 
 	/**
+	 * The defaults of a dialog of Fusion that the desktop app has as the web
+	 * app (the driver, 15 December 2026: "sodass Desktop die gleichen Dialoge
+	 * hat wie die Web-App ... wo das überhaupt möglich ist"), and Confluence
+	 * and Jira (atlassian) and the hosts of the embed mode (embed) later, see
+	 * Editor.featureDefaults.
+	 */
+	Editor.featureOnlineAndDesktop = {online: true, desktop: true, atlassian: false, embed: false};
+
+	/**
 	 * The switches of the features of the app and their defaults by theme and
 	 * platform (see Editor.isFeatureEnabled in grapheditor/Editor.js: the URL
 	 * wins over the configuration, which wins over the default of the theme).
@@ -711,21 +720,28 @@
 		// Print with a preview of its sheets and the paper on the Preview
 		// template (Editor.isPrintPreviewEnabled, createPrintLayout in
 		// PreviewDialog.js) in Classic, Simple, Sketch, Minimal and Atlas
-		// (the driver, 17 November 2026: the same dialog in the other themes);
-		// Fusion has its own print dialog with a preview
+		// (the driver, 17 November 2026: the same dialog in the other themes),
+		// in the web app and since 15 December 2026 in the desktop app, whose
+		// Print button calls PrintDialog.electronPrint (ElectronApp.js) as
+		// before; Fusion has its own print dialog with a preview
 		printPreview: {config: 'printPreview',
-			kennedy: Editor.featureOnline, simple: Editor.featureOnline, fusion: true, fixed: ['fusion'],
-			sketch: Editor.featureOnline, min: Editor.featureOnline, atlas: Editor.featureOnline},
+			kennedy: Editor.featureOnlineAndDesktop, simple: Editor.featureOnlineAndDesktop,
+			fusion: true, fixed: ['fusion'], sketch: Editor.featureOnlineAndDesktop,
+			min: Editor.featureOnlineAndDesktop, atlas: Editor.featureOnlineAndDesktop},
 		// One Export dialog for all formats on the Preview template: the
 		// actions of the formats open it with their format and a row of the
 		// formats (Editor.isExportDialogEnabled, createExportLayout in
 		// PreviewDialog.js) in Classic, Simple, Sketch, Minimal and Atlas
 		// (the driver, 17 November 2026: "The new Export... action and the
-		// export dialog needs to go into all themes, like Print"); Fusion is
+		// export dialog needs to go into all themes, like Print"), in the web
+		// app and since 15 December 2026 in the desktop app, where the actions
+		// of the formats save the file with its native Save dialog
+		// (saveData and saveLocalFile in ElectronApp.js) as before; Fusion is
 		// built on it
 		exportDialog: {config: 'exportDialog',
-			kennedy: Editor.featureOnline, simple: Editor.featureOnline, fusion: true, fixed: ['fusion'],
-			sketch: Editor.featureOnline, min: Editor.featureOnline, atlas: Editor.featureOnline},
+			kennedy: Editor.featureOnlineAndDesktop, simple: Editor.featureOnlineAndDesktop,
+			fusion: true, fixed: ['fusion'], sketch: Editor.featureOnlineAndDesktop,
+			min: Editor.featureOnlineAndDesktop, atlas: Editor.featureOnlineAndDesktop},
 		// Short menus: File › Export... instead of Export as ▸ while the Export
 		// dialog is on (Menus.addExportEntry); false brings the submenu back.
 		// Classic keeps Export as ▸, whose entries open the Export dialog with
@@ -868,7 +884,21 @@
 		// Sketch, Minimal and Atlas keep the dialogs of before; Fusion is built
 		// on it
 		startScreen: {url: 'startScreen', config: 'startScreen',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
+		// Open from, Import from and Library from › Browser (the diagrams of
+		// the browser storage as rows), Import from and Library from › Device
+		// (a drop zone and Choose a File...) and Create (create=) on the
+		// layout of Fusion in the Classic skin (Editor.isOpenDialogEnabled,
+		// StartScreen.js), online in Classic, Simple, Sketch, Minimal and Atlas
+		// (the driver, 16 December 2026: every dialog of Fusion in every
+		// theme); the desktop app opens native file dialogs for them and has no
+		// browser storage and no create=, so it keeps them, as do embeds,
+		// Confluence and Jira and the public build; Fusion is built on it
+		openDialog: {url: 'openDialog', config: 'openDialog',
+			kennedy: Editor.featureOnline, simple: Editor.featureOnline, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnline, min: Editor.featureOnline, atlas: Editor.featureOnline},
 		// Page Setup, Edit Data and the dialog of Edit Tooltip and Edit Note
 		// on the Form template of Fusion: the headline with what the dialog
 		// acts on, Paper, Background, Grid and More options of Page Setup, the
@@ -879,15 +909,32 @@
 		// createPageSetupLayout, createEditDataLayout and createMarkupLayout
 		// in FormTemplate.js) in the Classic skin in Simple, on every platform
 		// (the driver, 18 November 2026: Fusion's Edit Data, Page Setup and
-		// Edit Tooltip in Simple); Classic, Sketch, Minimal and Atlas keep
-		// the dialogs of before (the driver named only Simple) unless the
-		// switches turn them on; Fusion is built on them
+		// Edit Tooltip in Simple). Edit Data and Edit Tooltip and Edit Note
+		// also in Classic, Sketch, Minimal and Atlas in the web app (the
+		// driver, 15 December 2026, "Wie empfohlen": the next four dialogs of
+		// Fusion in Classic, which keeps its menus) and since 16 December 2026
+		// in their desktop app (the driver, 15 December 2026: "im Classic für
+		// Desktop ebenfalls die neuen Dialoge dort, wo wir in der Web-App auch
+		// neue Dialoge benutzt haben"); embeds, Confluence and Jira keep the
+		// dialogs of before there. Page Setup the same way since the last
+		// dialogs of that list (see its row); Fusion is built on them
 		pageSetupDialog: {url: 'pageSetupDialog', config: 'pageSetupDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			// The form of Page Setup also in Classic, Sketch, Minimal and Atlas
+			// in the web app (the driver, 15 December 2026: the last dialogs of
+			// the list approved for Classic) and since 16 December 2026 in
+			// their desktop app; embeds, Confluence and Jira keep the dialog of
+			// before
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		editDataDialog: {url: 'editDataDialog', config: 'editDataDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		markupDialog: {url: 'markupDialog', config: 'markupDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// The dialogs of package 3 of Fusion in Simple (the driver, 18
 		// November 2026: every dialog of Fusion in the Simple theme), each on
 		// the layout of Fusion in the Classic skin (FormTemplate.js, in
@@ -895,19 +942,29 @@
 		// and Atlas keep the dialogs of before; Fusion is built on them.
 		// Edit Geometry (createGeometryLayout)
 		geometryDialog: {url: 'geometryDialog', config: 'geometryDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// Edit Connection Points (createConnectionPointsLayout)
 		connectionPointsDialog: {url: 'connectionPointsDialog', config: 'connectionPointsDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// Insert and Edit Polygon (createPolygonLayout)
 		polygonDialog: {url: 'polygonDialog', config: 'polygonDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// The color dialog and the color window (addColorSections)
 		colorDialog: {url: 'colorDialog', config: 'colorDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// The custom font of the menu of the fonts (createFontLayout)
 		fontDialog: {url: 'fontDialog', config: 'fontDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// The dialogs of Fusion in Simple, package 4 (the driver, 18 November
 		// 2026: all dialogs of Fusion in Simple, in order of use, one shared
 		// layout per dialog with a Fusion and a Classic skin): each on in
@@ -917,40 +974,54 @@
 		// reorder and rename in place (Editor.isLibraryDialogEnabled,
 		// createLibraryLayout in LibraryLayout.js)
 		libraryDialog: {url: 'libraryDialog', config: 'libraryDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// Plugins: the built-in plugins as checkboxes, the others as a list
 		// with Delete and Add Plugin (Editor.isPluginsDialogEnabled,
 		// createPluginsLayout in SettingsLayouts.js)
 		pluginsDialog: {url: 'pluginsDialog', config: 'pluginsDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// Configuration: the sections of the editor as categories, a search
 		// and the settings as rows, JSON as a second view
 		// (Editor.isConfigDialogEnabled, createConfigLayout in
 		// SettingsLayouts.js)
 		configDialog: {url: 'configDialog', config: 'configDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// The languages available offline: a search and the languages as rows
 		// (Editor.isLanguageDialogEnabled, createLanguagesLayout in
 		// SettingsLayouts.js)
 		languageDialog: {url: 'languageDialog', config: 'languageDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// The Settings dialog: All settings... as the last item of the
 		// Settings menu of Simple, its items as sections of rows
 		// (Editor.isSettingsDialogEnabled, showSettingsDialog in
 		// SettingsLayouts.js; Fusion has Settings… in its … menu)
 		settingsDialog: {url: 'settingsDialog', config: 'settingsDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// File › Properties: the file as a card, its options as rows and Edit
 		// Data (Editor.isPropertiesDialogEnabled, createPropertiesLayout in
 		// PropertiesLayout.js)
 		propertiesDialog: {url: 'propertiesDialog', config: 'propertiesDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// Style Rules on the Rules template: the rules as readable rows with a
 		// preview of their style and the shapes they match, Edit as JSON
 		// (Editor.isStyleRulesDialogEnabled, createStyleRulesLayout in
 		// RulesLayout.js)
 		styleRulesDialog: {url: 'styleRulesDialog', config: 'styleRulesDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// The dialogs of Fusion in Simple, package 5 (the driver, 18 November
 		// 2026: "bring ALL Fusion dialogs into the Simple theme", named only
 		// Simple): one layout per dialog in app.min.js in the Classic skin in
@@ -960,39 +1031,58 @@
 		// Data Sources and Add Source and Edit of a source (DataSourcesDialog,
 		// DataSourceDialog; DataSourcesLayout.js, SimpleRules.js)
 		dataSourcesDialog: {url: 'dataSourcesDialog', config: 'dataSourcesDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// The dialog Layout Settings of the layout menus (the skin of the
 		// dialog; showLayoutSettingsDialog in LayoutPicker.js; LayoutForms.js,
 		// SimpleLayouts.js)
 		layoutSettingsDialog: {url: 'layoutSettingsDialog', config: 'layoutSettingsDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// The options of the layouts: the ELK layouts, Org Chart, Balloon Tree,
 		// Mindmap and Custom (ElkLayout.runWithDialog, showOrgChartConfigDialog,
 		// showLayoutDialog, showCustomLayoutDialog; LayoutForms.js,
 		// LayoutCode.js, SimpleLayouts.js)
 		layoutDialogs: {url: 'layoutDialogs', config: 'layoutDialogs',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// Edit Outline and Edit Text of trees (showOutlineDialog; LayoutCode.js,
 		// SimpleLayouts.js), also in Classic, Sketch, Minimal and Atlas online
 		// first (the driver on 22 November 2026: "alles was im classic ist solle auch in
 		// min, sketch und atlas sein",
 		// as Simple has it, on in the web app first as every new default of
-		// these themes)
+		// these themes, and since 15 December 2026 in the desktop app, see
+		// Editor.featureOnlineAndDesktop)
 		outlineDialog: {url: 'outlineDialog', config: 'outlineDialog',
-			kennedy: Editor.featureOnline, simple: true, fusion: true, fixed: ['fusion'],
-			sketch: Editor.featureOnline, min: Editor.featureOnline, atlas: Editor.featureOnline},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// Keyboard Shortcuts as a sheet of the actions with a search instead of
-		// shortcuts.svg (ShortcutsSheet.js, SimpleHelp.js)
+		// shortcuts.svg (ShortcutsSheet.js, SimpleHelp.js), also in Classic,
+		// Sketch, Minimal and Atlas in the web app (the driver, 15 December
+		// 2026: the last dialogs of the list approved for Classic) and since
+		// 16 December 2026 in their desktop app, where it replaces
+		// shortcuts.svg in a dialog of its own; embeds, Confluence and Jira
+		// keep shortcuts.svg
 		shortcutsDialog: {url: 'shortcutsDialog', config: 'shortcutsDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// Drafts and Recovery with a preview (DraftDialog, RecoveryDialog;
 		// DraftLayout.js, SimpleFiles.js)
 		draftDialog: {url: 'draftDialog', config: 'draftDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// My diagrams, the home screen of Google Drive (HomeDialog; the layout
 		// in HomeDialog.js, SimpleFiles.js)
 		homeDialog: {url: 'homeDialog', config: 'homeDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// The Text Outline of Fusion in Simple (the driver, 20 November 2026,
 		// instead of the dropped panels of batch 15: "die fünf fehlenden
 		// Dinge aus der Prüfung (4ydm) als kleinen Batch für Simple"): the
@@ -1005,7 +1095,9 @@
 		// Fusion, which is built on it, off in Classic, Sketch, Minimal and
 		// Atlas, which keep the window of before
 		textOutlineWindow: {url: 'textOutlineWindow', config: 'textOutlineWindow',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// The dialogs of Fusion in Simple (the driver, 18 November 2026: every
 		// dialog of Fusion in the Simple theme, in the Classic skin of
 		// docs/dialog-style-guide.md), one row per dialog, each laid out once
@@ -1016,27 +1108,34 @@
 		// list next to the preview of the chosen version
 		// (Editor.isRevisionDialogEnabled, RevisionDialog.createLayout)
 		revisionDialog: {url: 'revisionDialog', config: 'revisionDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// More Shapes on the Browser template: the categories, the search and
 		// the libraries as tiles with their previews
 		// (Editor.isMoreShapesDialogEnabled, MoreShapesDialog.createLayout)
 		moreShapesDialog: {url: 'moreShapesDialog', config: 'moreShapesDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// Create Shape and Edit Shape on the Preview template: the code of the
 		// stencil next to a live preview of the shape
 		// (Editor.isEditShapeDialogEnabled, EditShapeDialog.createLayout)
 		editShapeDialog: {url: 'editShapeDialog', config: 'editShapeDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// The background image of the page on the Form template: the image (a
 		// URL with its size or another page) and the fill in sections
 		// (Editor.isBackgroundDialogEnabled, BackgroundImageDialog.createLayout),
 		// also in Classic, Sketch, Minimal and Atlas online first (the driver on 22 November 2026: "alles was im classic ist solle auch in
 		// min, sketch und atlas sein", as
 		// Simple has it, on in the web app first as every new default of these
-		// themes)
+		// themes, and since 15 December 2026 in the desktop app)
 		backgroundDialog: {url: 'backgroundDialog', config: 'backgroundDialog',
-			kennedy: Editor.featureOnline, simple: true, fusion: true, fixed: ['fusion'],
-			sketch: Editor.featureOnline, min: Editor.featureOnline, atlas: Editor.featureOnline},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// Edit Style on the Code template of Fusion: the style in a code field
 		// with line numbers and colours, a live preview of the shape, one
 		// property per line and Copy Style (Editor.isEditStyleDialogEnabled,
@@ -1045,10 +1144,12 @@
 		// bearbeiten jetzt für Simple und Classic zusammen bauen, mit Checkbox
 		// nach Regel"), since 22 November 2026 also in Sketch, Minimal and
 		// Atlas (the driver: "edit style dialog können wir in allen themes den
-		// neuen nehmen"), like Print and Export; Fusion is built on it
+		// neuen nehmen"), like Print and Export, and since 15 December 2026
+		// in the desktop app; Fusion is built on it
 		editStyleDialog: {url: 'editStyleDialog', config: 'editStyleDialog',
-			kennedy: Editor.featureOnline, simple: Editor.featureOnline, fusion: true, fixed: ['fusion'],
-			sketch: Editor.featureOnline, min: Editor.featureOnline, atlas: Editor.featureOnline},
+			kennedy: Editor.featureOnlineAndDesktop, simple: Editor.featureOnlineAndDesktop,
+			fusion: true, fixed: ['fusion'], sketch: Editor.featureOnlineAndDesktop,
+			min: Editor.featureOnlineAndDesktop, atlas: Editor.featureOnlineAndDesktop},
 		// Edit Diagram and Insert > Mermaid on the Code template of Fusion: the
 		// code field of Edit Style with line numbers and the colours of the
 		// XML or of Mermaid (CodeField.js, built for many megabytes), the page
@@ -1056,14 +1157,43 @@
 		// in Classic and Simple, online first (the driver, 18 November 2026,
 		// after Edit Style), since 22 November 2026 also in Sketch, Minimal
 		// and Atlas as Edit Style (the driver: "fusion edit diagram dialog
-		// auch in den anderen themes, wie edit style"); Fusion is built on
+		// auch in den anderen themes, wie edit style"), and since 15 December
+		// 2026 in the desktop app (its Edit Diagram has no New Window, as
+		// before, EditDiagramDialog.showNewWindowOption); Fusion is built on
 		// them
 		editDiagramDialog: {url: 'editDiagramDialog', config: 'editDiagramDialog',
-			kennedy: Editor.featureOnline, simple: Editor.featureOnline, fusion: true, fixed: ['fusion'],
-			sketch: Editor.featureOnline, min: Editor.featureOnline, atlas: Editor.featureOnline},
+			kennedy: Editor.featureOnlineAndDesktop, simple: Editor.featureOnlineAndDesktop,
+			fusion: true, fixed: ['fusion'], sketch: Editor.featureOnlineAndDesktop,
+			min: Editor.featureOnlineAndDesktop, atlas: Editor.featureOnlineAndDesktop},
 		mermaidDialog: {url: 'mermaidDialog', config: 'mermaidDialog',
-			kennedy: Editor.featureOnline, simple: Editor.featureOnline, fusion: true, fixed: ['fusion'],
-			sketch: Editor.featureOnline, min: Editor.featureOnline, atlas: Editor.featureOnline},
+			kennedy: Editor.featureOnlineAndDesktop, simple: Editor.featureOnlineAndDesktop,
+			fusion: true, fixed: ['fusion'], sketch: Editor.featureOnlineAndDesktop,
+			min: Editor.featureOnlineAndDesktop, atlas: Editor.featureOnlineAndDesktop},
+		// The text dialogs on the Code template of Fusion: a text that is only
+		// shown (showTextDialog, with Copy) and the merge of a revision
+		// (showRevisionMergeDialog) with the headline without its colon, the
+		// code field with line numbers and the secondary actions on the left
+		// (createTextareaDialogLayout in CodeDialogs.js, Fusion's
+		// createSimpleTextareaLayout in SimpleCode.js) in the Classic skin in
+		// every theme online and in the desktop app (the driver, 16 December
+		// 2026: every dialog of Fusion in every theme); Fusion is built on it
+		textareaDialogs: {url: 'textareaDialogs', config: 'textareaDialogs',
+			kennedy: Editor.featureOnlineAndDesktop, simple: Editor.featureOnlineAndDesktop,
+			fusion: true, fixed: ['fusion'], sketch: Editor.featureOnlineAndDesktop,
+			min: Editor.featureOnlineAndDesktop, atlas: Editor.featureOnlineAndDesktop},
+		// The source of a Mermaid or PlantUML shape (a double click, Enter or
+		// Edit of the shape: editMermaidData and editPlantUmlData) on the Code
+		// template of Fusion: the headline Mermaid or PlantUML and what it
+		// edits, the code field with line numbers, Type below it and the live
+		// preview of the source next to it (layoutSourceDialog in
+		// CodeDialogs.js, Fusion's createSimpleSourceLayout in SimpleCode.js)
+		// in the Classic skin in every theme online and in the desktop app
+		// (the driver, 16 December 2026: every dialog of Fusion in every
+		// theme); Fusion is built on it
+		sourceDialog: {url: 'sourceDialog', config: 'sourceDialog',
+			kennedy: Editor.featureOnlineAndDesktop, simple: Editor.featureOnlineAndDesktop,
+			fusion: true, fixed: ['fusion'], sketch: Editor.featureOnlineAndDesktop,
+			min: Editor.featureOnlineAndDesktop, atlas: Editor.featureOnlineAndDesktop},
 		// The dialogs of Fusion in Simple, package 1 (the driver, 18 November
 		// 2026: "bring ALL Fusion dialogs into the Simple theme", Simple only):
 		// Insert > Advanced > From Text, SQL and PlantUML and Arrange > Insert >
@@ -1073,44 +1203,73 @@
 		// errors of Fusion, and From Text, SQL and CSV also in Classic,
 		// Sketch, Minimal and Atlas online, as Mermaid and PlantUML (the
 		// driver: "die vorschau bitte auch in den anderen themes aktivieren,
-		// auch für from text. also d.h. neuen fusion dialog dort verwenden")
+		// auch für from text. also d.h. neuen fusion dialog dort verwenden"),
+		// and since 15 December 2026 in the desktop app (PlantUML with its
+		// local converter there, EditorUi.isNativePlantUmlSupported)
 		fromTextDialog: {url: 'fromTextDialog', config: 'fromTextDialog',
-			kennedy: Editor.featureOnline, simple: Editor.featureOnline, fusion: true, fixed: ['fusion'],
-			sketch: Editor.featureOnline, min: Editor.featureOnline, atlas: Editor.featureOnline},
+			kennedy: Editor.featureOnlineAndDesktop, simple: Editor.featureOnlineAndDesktop,
+			fusion: true, fixed: ['fusion'], sketch: Editor.featureOnlineAndDesktop,
+			min: Editor.featureOnlineAndDesktop, atlas: Editor.featureOnlineAndDesktop},
 		sqlDialog: {url: 'sqlDialog', config: 'sqlDialog',
-			kennedy: Editor.featureOnline, simple: Editor.featureOnline, fusion: true, fixed: ['fusion'],
-			sketch: Editor.featureOnline, min: Editor.featureOnline, atlas: Editor.featureOnline},
+			kennedy: Editor.featureOnlineAndDesktop, simple: Editor.featureOnlineAndDesktop,
+			fusion: true, fixed: ['fusion'], sketch: Editor.featureOnlineAndDesktop,
+			min: Editor.featureOnlineAndDesktop, atlas: Editor.featureOnlineAndDesktop},
 		// PlantUML also in Classic, Sketch, Minimal and Atlas online, as in
 		// Simple (the driver on 22 November 2026: "alles was im classic ist solle auch in
 		// min, sketch und atlas sein")
 		plantUmlDialog: {url: 'plantUmlDialog', config: 'plantUmlDialog',
-			kennedy: Editor.featureOnline, simple: Editor.featureOnline, fusion: true, fixed: ['fusion'],
-			sketch: Editor.featureOnline, min: Editor.featureOnline, atlas: Editor.featureOnline},
+			kennedy: Editor.featureOnlineAndDesktop, simple: Editor.featureOnlineAndDesktop,
+			fusion: true, fixed: ['fusion'], sketch: Editor.featureOnlineAndDesktop,
+			min: Editor.featureOnlineAndDesktop, atlas: Editor.featureOnlineAndDesktop},
 		csvDialog: {url: 'csvDialog', config: 'csvDialog',
-			kennedy: Editor.featureOnline, simple: Editor.featureOnline, fusion: true, fixed: ['fusion'],
-			sketch: Editor.featureOnline, min: Editor.featureOnline, atlas: Editor.featureOnline},
+			kennedy: Editor.featureOnlineAndDesktop, simple: Editor.featureOnlineAndDesktop,
+			fusion: true, fixed: ['fusion'], sketch: Editor.featureOnlineAndDesktop,
+			min: Editor.featureOnlineAndDesktop, atlas: Editor.featureOnlineAndDesktop},
 		// Publish > Link (publishLinkDialog), Embed > IFrame, Notion, HTML,
 		// Image and SVG and the link or the code to embed (EmbedDialog) after
 		// them (embedDialog) on the Form template of Fusion: a headline with
 		// the file, sections, rows with labels, More options and the link or
 		// the code in a field with Copy (EmbedLayout.js) in the Classic skin in
-		// Simple, online first (the driver, as above); Classic, Sketch,
-		// Minimal and Atlas keep the dialogs of before unless the URL or the
-		// configuration switch them on; Fusion is built on them
+		// Simple, online first (the driver, as above); Fusion is built on
+		// them. Embed is in the desktop app too since 15 December 2026 (its
+		// File › Embed has Image, SVG, HTML, IFrame and Notion, as it is
+		// online; IFrame and Notion have the form of Publish, whose link is
+		// copied, as the desktop app opens no preview); Publish › Link stays
+		// in the web app, as the link is that of a file in the cloud, which
+		// the desktop app has not. Classic, Sketch, Minimal and Atlas keep
+		// the dialog of Publish › Link unless the URL or the configuration
+		// switch it on
 		publishLinkDialog: {url: 'publishLinkDialog', config: 'publishLinkDialog',
-			kennedy: false, simple: Editor.featureOnline, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnline, simple: Editor.featureOnline, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnline, min: Editor.featureOnline,
+			atlas: Editor.featureOnline},
+		// Embed ▸ and the code to embed also in Classic, Sketch, Minimal and
+		// Atlas in the web app and the desktop app, as Simple has them (the
+		// driver, 16 December 2026: "Im PR 2302 nimm bitte noch den
+		// Embed-Dialog dazu", after the last dialogs of the list approved for
+		// Classic; the desktop app has the dialogs of the web app, the driver,
+		// 15 December 2026); embeds, Confluence and Jira keep the dialogs of
+		// before
 		embedDialog: {url: 'embedDialog', config: 'embedDialog',
-			kennedy: false, simple: Editor.featureOnline, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: Editor.featureOnlineAndDesktop,
+			fusion: true, fixed: ['fusion'], sketch: Editor.featureOnlineAndDesktop,
+			min: Editor.featureOnlineAndDesktop, atlas: Editor.featureOnlineAndDesktop},
 		// Rename of files, pages and groups of pages on the Message template
 		// of Fusion: the headline with the file and where it is saved, the
 		// name on its own row (Editor.isRenameDialogEnabled,
 		// createPromptLayout in MessageTemplate.js) in the Classic skin in
 		// Simple, online first (the driver, 18 November 2026: Fusion's Rename
-		// in Simple); Classic keeps its dialog (the driver named only Simple)
-		// unless renameDialog switches it on; the other prompts keep theirs.
-		// Fusion is built on it, for all its prompts
+		// in Simple, since 15 December 2026 also in the desktop app), and in
+		// Classic, Sketch, Minimal and Atlas online (the driver, 15 December
+		// 2026, "Wie empfohlen": the next four dialogs of Fusion in Classic,
+		// which keeps its menus), since 16 December 2026 also in their desktop
+		// app; embeds, Confluence and Jira keep the dialog of before; the
+		// other prompts keep theirs. Fusion is built on it, for
+		// all its prompts
 		renameDialog: {url: 'renameDialog', config: 'renameDialog',
-			kennedy: false, simple: Editor.featureOnline, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: Editor.featureOnlineAndDesktop,
+			fusion: true, fixed: ['fusion'], sketch: Editor.featureOnlineAndDesktop,
+			min: Editor.featureOnlineAndDesktop, atlas: Editor.featureOnlineAndDesktop},
 		// The sign-in to a storage as the Authorize dialog of Fusion: the
 		// headline, Remember Me, the Terms of Use, Cancel and Authorize with
 		// the logo of the storage, the end of a sign-in and the access to a
@@ -1129,53 +1288,77 @@
 		// and Embed on the left of the footer (Editor.isImageDialogEnabled,
 		// ImageDialog.createLayout in Dialogs.js) in the Classic skin in
 		// Simple (the driver, 18 November 2026: the image dialog of Simple
-		// replaced by the new one of Fusion); Classic, Sketch, Minimal and
-		// Atlas keep the dialog of before unless it is switched on; Fusion is
-		// built on it
+		// replaced by the new one of Fusion), and in Classic, Sketch, Minimal
+		// and Atlas in the web app (the driver, 15 December 2026: the last
+		// dialogs of the list approved for Classic, together with Crop) and
+		// since 16 December 2026 in their desktop app (Choose a File is the
+		// file field, which Electron opens as its file picker); embeds,
+		// Confluence and Jira keep the dialog of before unless it is switched
+		// on; Fusion is built on it
 		imageDialog: {url: 'imageDialog', config: 'imageDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// Crop (Edit › Crop and the crop step of Insert › Image and Edit
 		// Image) on the layout of Fusion: the picture with the crop handles
 		// and its zoom next to the shape, the aspect ratio, the position and
 		// the size (Editor.isCropDialogEnabled, CropImageDialog.createLayout
 		// in Dialogs.js) in the Classic skin in Simple (the driver, 18
 		// November 2026: the crop dialog of Simple replaced by the new one of
-		// Fusion); Classic, Sketch, Minimal and Atlas keep the dialog of
-		// before unless it is switched on; Fusion is built on it
+		// Fusion), and in Classic, Sketch, Minimal and Atlas in the web app
+		// (the driver, 15 December 2026, together with the image dialog) and
+		// since 16 December 2026 in their desktop app; embeds, Confluence and
+		// Jira keep the dialog of before unless it is switched on; Fusion is
+		// built on it
 		cropDialog: {url: 'cropDialog', config: 'cropDialog',
-			kennedy: false, simple: true, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: true, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnlineAndDesktop, min: Editor.featureOnlineAndDesktop,
+			atlas: Editor.featureOnlineAndDesktop},
 		// Edit Link and Insert Link on the Form template of Fusion: the kind of
 		// the link as a list with the field of the chosen kind (the URL, the
 		// page or the custom action) and Open in New Window
 		// (Editor.isLinkDialogEnabled, createLinkLayout in FormTemplate.js) in
 		// the Classic skin in Simple, online first (the driver, 18 November
-		// 2026: Fusion's Edit Link in Simple); Classic keeps its dialog unless
-		// linkDialog switches it on; Fusion is built on it
+		// 2026: Fusion's Edit Link in Simple, since 15 December 2026 also in
+		// the desktop app), and in Classic, Sketch, Minimal and Atlas online
+		// (the driver, 15 December 2026, "Wie empfohlen": the next four dialogs
+		// of Fusion in Classic, which keeps its menus), since 16 December 2026
+		// also in their desktop app; embeds, Confluence and Jira keep the
+		// dialog of before; Fusion is built on it
 		linkDialog: {url: 'linkDialog', config: 'linkDialog',
-			kennedy: false, simple: Editor.featureOnline, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnlineAndDesktop, simple: Editor.featureOnlineAndDesktop,
+			fusion: true, fixed: ['fusion'], sketch: Editor.featureOnlineAndDesktop,
+			min: Editor.featureOnlineAndDesktop, atlas: Editor.featureOnlineAndDesktop},
 		// Save as (also Make a Copy, Move to Folder and the place of an export)
 		// on the Form template of Fusion: the headline with the file, the name,
 		// the format and the places of the dialog (Editor.isSaveDialogEnabled,
 		// createSaveLayout in FormTemplate.js) in the Classic skin in Simple,
 		// online first (the driver, 18 November 2026: Fusion's Save as in
-		// Simple); Classic keeps its dialog unless saveDialog switches it on;
-		// Fusion is built on it
+		// Simple), and since 16 December 2026 online in Classic, Sketch,
+		// Minimal and Atlas too (the driver: every dialog of Fusion in every
+		// theme); embeds, Confluence and Jira keep the dialog of before, and
+		// the desktop app keeps its native Save dialog (the driver, 15
+		// December 2026: "der Save-Dialog ist ein Native-Dialog, also dort
+		// natürlich nicht"); Fusion is built on it
 		saveDialog: {url: 'saveDialog', config: 'saveDialog',
-			kennedy: false, simple: Editor.featureOnline, fusion: true, fixed: ['fusion']},
+			kennedy: Editor.featureOnline, simple: Editor.featureOnline, fusion: true, fixed: ['fusion'],
+			sketch: Editor.featureOnline, min: Editor.featureOnline,
+			atlas: Editor.featureOnline},
 		// Layers, Tags and the Text Outline as panels in the place of the
 		// Format panel (EditorUi.isSidePanelEnabled in PanelHost.js) instead
 		// of the floating windows, with Back, Escape and the shortcut in the
 		// title, as a sheet on phones (the driver, 20 November 2026: batch 14
 		// of the plan of 13 November, the panels as Fusion has them) in Simple,
-		// online first; Classic, Sketch, Minimal and Atlas keep the windows
-		// unless the switches turn the panels on (not in Sketch and Minimal,
-		// whose Format panel is a window); Fusion has its own panels
+		// online first and since 15 December 2026 in the desktop app;
+		// Classic, Sketch, Minimal and Atlas keep the windows unless the
+		// switches turn the panels on (not in Sketch and Minimal, whose
+		// Format panel is a window); Fusion has its own panels
 		layersPanel: {url: 'layersPanel', config: 'layersPanel',
-			kennedy: false, simple: Editor.featureOnline, fusion: false, fixed: ['fusion']},
+			kennedy: false, simple: Editor.featureOnlineAndDesktop, fusion: false, fixed: ['fusion']},
 		tagsPanel: {url: 'tagsPanel', config: 'tagsPanel',
-			kennedy: false, simple: Editor.featureOnline, fusion: false, fixed: ['fusion']},
+			kennedy: false, simple: Editor.featureOnlineAndDesktop, fusion: false, fixed: ['fusion']},
 		textOutlinePanel: {url: 'textOutlinePanel', config: 'textOutlinePanel',
-			kennedy: false, simple: Editor.featureOnline, fusion: false, fixed: ['fusion']},
+			kennedy: false, simple: Editor.featureOnlineAndDesktop, fusion: false, fixed: ['fusion']},
 		// Generate (the chat of ChatWindow) as a panel in the place of the
 		// Format panel instead of the floating window, with the conversations
 		// as a menu in a bar above the conversation (decorateSidePanelChat in
@@ -1208,13 +1391,15 @@
 		touchSupport: {url: 'touchSupport', config: 'touchSupport',
 			kennedy: false, simple: Editor.featureOnline, fusion: false, fixed: ['fusion']},
 		// The rubberband selects every cell that it intersects, not only the
-		// cells that it contains (Graph.isIntersectionSelectEvent below), with
+		// cells that it contains (Graph.isIntersectionSelect below), with
 		// the existing key intersectionSelect: on in Fusion on every platform,
 		// as in Figma and Miro (the driver, 25 November 2026: "sollen wir im
 		// fusion theme noch intersect rubberband default machen? es gibt einen
 		// schalter, kann also deaktiviert werden"), off in Classic, Simple,
-		// Sketch, Minimal and Atlas, where only a configured true or Alt
-		// intersects, as before. A configured false turns it off in Fusion.
+		// Sketch, Minimal and Atlas, where only a configured true intersects,
+		// as before. A configured false turns it off in Fusion. Alt inverts it
+		// in every theme (jgraph/drawio-desktop#2622): it contains where the
+		// rubberband intersects and intersects where it contains, as before.
 		// The public build, which has no Fusion, keeps the toggle of the key
 		intersectionSelect: {config: 'intersectionSelect',
 			kennedy: false, simple: false, fusion: true, publicBuild: true},
@@ -1230,6 +1415,17 @@
 		// switches it on or off in every theme. No URL parameter, as for
 		// intersectionSelect
 		interactiveRubberband: {config: 'interactiveRubberband',
+			kennedy: false, simple: false, fusion: true},
+		// Pen only and pen pressure of Freehand and Brush (jgraph/drawio#5875,
+		// mxFreehand.setPenOnly and setPenPressure): the options of the
+		// Freehand window (the menu of its gear in Classic and Simple, the
+		// switches of the Draw popover in Fusion) on a device with a touch
+		// screen or once a pen was used, kept in the settings of the browser
+		// (mxSettings penOnly and penPressure, both off by default). On in
+		// Fusion, which tries the new concepts first, off in Classic, Simple,
+		// Sketch, Minimal and Atlas; the URL parameter and the key penDrawing
+		// switch it on or off in every theme. No publicBuild, as Fusion
+		penDrawing: {url: 'penDrawing', config: 'penDrawing',
 			kennedy: false, simple: false, fusion: true},
 		// One box with resize and rotation handles for several selected
 		// shapes of the diagram (Graph.MultiSelectionHandler, read by
@@ -1273,14 +1469,52 @@
 		// (EditorUi.showAboutDialog in MessageTemplate.js; the driver, 1
 		// December 2026: "in den anderen themes, ebenfalls nur in der online
 		// app, auch den about dialog verwenden (mit dem neuen update
-		// feature)"): online in Classic, Simple, Sketch, Minimal and Atlas,
-		// where the version switched the debug output only; the desktop app,
-		// embeds, Confluence and Jira and the public build (copies that others
-		// host) keep that. Fusion always has its About draw.io, which checks
-		// for an update only online (App.prototype.isUpdateCheckEnabled)
+		// feature)"): in Classic, Simple, Sketch, Minimal and Atlas, where
+		// the version switched the debug output only (Shift still does),
+		// online and since 16 December 2026 in the desktop app as well (the
+		// driver, 15 December 2026: "sodass Desktop die gleichen Dialoge hat
+		// wie die Web-App ... wo das überhaupt möglich ist"), there without
+		// the line of the update, as the desktop app updates itself
+		// (checkForUpdates in ElectronApp.js) and the update of the online app
+		// is checked only online (App.prototype.isUpdateCheckEnabled); embeds,
+		// Confluence and Jira and the public build (copies that others host)
+		// keep the version. Fusion always has its About draw.io, likewise
+		// with the update only online
 		aboutDialog: {url: 'aboutDialog', config: 'aboutDialog',
-			kennedy: Editor.featureOnline, simple: Editor.featureOnline, fusion: true, fixed: ['fusion'],
-			sketch: Editor.featureOnline, min: Editor.featureOnline, atlas: Editor.featureOnline}
+			kennedy: Editor.featureOnlineAndDesktop, simple: Editor.featureOnlineAndDesktop,
+			fusion: true, fixed: ['fusion'], sketch: Editor.featureOnlineAndDesktop,
+			min: Editor.featureOnlineAndDesktop, atlas: Editor.featureOnlineAndDesktop},
+		// Callouts instead of panels in Fusion (EditorUi.isSimpleCallouts,
+		// docs/claude/fusion-callouts.md; the driver, 9 December 2026: "less
+		// panel-based, more callout-based, controls at the object and in small
+		// bars; phones first"): on phones the bottom bar becomes a formatting
+		// bar for the selection with small popovers above it, the Format panel
+		// opens from the paintbrush of the top bar as a card, Done clears
+		// the selection and the tools float as round buttons; on desktops the
+		// inline toolbar of a shape has Fill, Line, Text and More, and the grid
+		// is dots in the phone layout (gridType changes it). Fusion only,
+		// chosen by the device (the driver, 9 December 2026: on by default on
+		// phones and tablets, an option on desktops): on with a window under
+		// 600, a touch screen or iOS and Android (an iPad with a trackpad too,
+		// the driver, 11 December 2026), off on desktops until fusionCallouts=1
+		// or the key true turn it on; fusionCallouts=0 or the key false turn it
+		// off everywhere (EditorUi.isSimpleCalloutsDevice). The other themes
+		// ignore it
+		fusionCallouts: {url: 'fusionCallouts', config: 'fusionCallouts',
+			kennedy: false, simple: false, fusion: true},
+		// The phone layout of Fusion (the bottom bar and the bottom sheets,
+		// EditorUi.getSimplePhoneLayout): a switch with three states (the
+		// driver, 9 December 2026), automatic by default, where a window
+		// under simplePhoneWidth (600) has it and tablets keep their side
+		// sheet; fusionPhoneLayout=1 or the key true force it on every
+		// device, also on a desktop, fusionPhoneLayout=0 or the key false
+		// never show it (a phone gets the side sheet of tablets), and
+		// fusionPhoneLayout=auto or the key auto keep the automatic choice
+		// (fusionPhoneLayout=auto also over the key). The Configuration dialog
+		// applies it without a restart (EditorUi.liveConfigKeys). On here
+		// means forced, so the default is off; the other themes ignore it
+		fusionPhoneLayout: {url: 'fusionPhoneLayout', config: 'fusionPhoneLayout',
+			kennedy: false, simple: false, fusion: false}
 	};
 
 	/**
@@ -1363,17 +1597,17 @@
 	};
 
 	/**
-	 * Returns true if the rubberband of the given event selects the cells
-	 * that it intersects: Alt or a configured intersectionSelect: true in
-	 * every theme, as before (Graph.js), else the feature intersectionSelect
-	 * of Editor.featureDefaults (on in Fusion), which a configured false
-	 * turns off.
+	 * Returns true if the rubberband selects the cells that it intersects
+	 * without a modifier: a configured intersectionSelect: true in every
+	 * theme, as before (Graph.js), else the feature intersectionSelect of
+	 * Editor.featureDefaults (on in Fusion), which a configured false turns
+	 * off. Alt inverts it (Graph.isIntersectionSelectEvent).
 	 */
-	var graphIsIntersectionSelectEvent = Graph.prototype.isIntersectionSelectEvent;
+	var graphIsIntersectionSelect = Graph.prototype.isIntersectionSelect;
 
-	Graph.prototype.isIntersectionSelectEvent = function(evt)
+	Graph.prototype.isIntersectionSelect = function()
 	{
-		return graphIsIntersectionSelectEvent.apply(this, arguments) ||
+		return graphIsIntersectionSelect.apply(this, arguments) ||
 			Editor.isFeatureEnabled('intersectionSelect');
 	};
 
@@ -1452,6 +1686,17 @@
 	};
 
 	/**
+	 * Returns true if the editor shows the comment icons on the cells that
+	 * have open comments (EditorUi.updateCommentOverlays), as the note icons:
+	 * Editor.showCommentIcons (showCommentIcons in the configuration) unless
+	 * comment-icons=0 is in the URL.
+	 */
+	Editor.isCommentIconsEnabled = function()
+	{
+		return Editor.showCommentIcons == true && urlParams['comment-icons'] != '0';
+	};
+
+	/**
 	 * Specifies if insert animations should be shown. Default is true.
 	 */
 	Editor.insertAnimations = true;
@@ -1504,6 +1749,12 @@
 	Editor.showNoteIcons = true;
 
 	/**
+	 * Specifies if icons should be shown on cells with open comments.
+	 * Default is true. See Editor.isCommentIconsEnabled.
+	 */
+	Editor.showCommentIcons = true;
+
+	/**
 	 * Specifies the tooltip font size in pixels. Default is null (uses CSS default of 11px).
 	 */
 	Editor.tooltipFontSize = null;
@@ -1535,6 +1786,28 @@
 	Editor.rulerDarkFontColor = '#BBBBBB';
 
 	/**
+	 * Specifies the look of the grid of the canvas in the theme Fusion
+	 * (gridType in the configuration): 'dots' or 'lines'. Default is null,
+	 * which keeps the default of Fusion (dots in the phone layout, Fusion
+	 * Mobile, lines on tablets and desktops). The other themes always draw
+	 * lines. See getGridType.
+	 */
+	Editor.gridType = null;
+
+	/**
+	 * Returns the look of the grid of the canvas that the URL parameter
+	 * gridType (dots or lines) or else the configuration (Editor.gridType)
+	 * asks for, or null for the default of the theme. Only Fusion reads it
+	 * (EditorUi.getSimpleGridStyle).
+	 */
+	Editor.getGridType = function()
+	{
+		var param = urlParams['gridType'];
+
+		return (param == 'dots' || param == 'lines') ? param : Editor.gridType;
+	};
+
+	/**
 	 * Specifies the tooltip max-width in pixels. Default is 360. 0 means no limit.
 	 */
 	Editor.tooltipMaxWidth = 360;
@@ -1550,9 +1823,9 @@
 	 * and its orientation (createPrintLayout in PreviewDialog.js): the
 	 * feature printPreview of Editor.featureDefaults (printPreview in the
 	 * configuration), on in Classic, Simple, Sketch, Minimal and Atlas in the
-	 * web app and off in the desktop app, Confluence and Jira and the embed
-	 * mode, which get new dialogs a release later. The theme Fusion always
-	 * has it.
+	 * web app and the desktop app and off in Confluence and Jira and the
+	 * embed mode, which get new dialogs a release later. The theme Fusion
+	 * always has it.
 	 */
 	Editor.isPrintPreviewEnabled = function()
 	{
@@ -1564,9 +1837,9 @@
 	 * dialog with their format (createExportLayout in PreviewDialog.js): the
 	 * feature exportDialog of Editor.featureDefaults (exportDialog in the
 	 * configuration), on in Classic, Simple, Sketch, Minimal and Atlas in the
-	 * web app and off in the desktop app, Confluence and Jira and the embed
-	 * mode, which get new dialogs a release later. The theme Fusion always has
-	 * it.
+	 * web app and the desktop app and off in Confluence and Jira and the
+	 * embed mode, which get new dialogs a release later. The theme Fusion
+	 * always has it.
 	 */
 	Editor.isExportDialogEnabled = function()
 	{
@@ -1577,9 +1850,10 @@
 	 * Returns true if Insert › Image and Edit Image show the layout of Fusion
 	 * in the Classic skin (ImageDialog.createLayout in Dialogs.js): the
 	 * feature imageDialog of Editor.featureDefaults (imageDialog in the
-	 * configuration and the URL), on in Simple and off in Classic, Sketch,
-	 * Minimal and Atlas, which keep the dialog of before. The theme Fusion
-	 * always has it (in its skin).
+	 * configuration and the URL), on in Simple and in the web app and the
+	 * desktop app of Classic, Sketch, Minimal and Atlas; embeds, Confluence
+	 * and Jira keep the dialog of before. The theme Fusion always has it (in its
+	 * skin).
 	 */
 	Editor.isImageDialogEnabled = function()
 	{
@@ -1590,8 +1864,9 @@
 	 * Returns true if Crop shows the layout of Fusion in the Classic skin
 	 * (CropImageDialog.createLayout in Dialogs.js): the feature cropDialog of
 	 * Editor.featureDefaults (cropDialog in the configuration and the URL),
-	 * on in Simple and off in Classic, Sketch, Minimal and Atlas, which keep
-	 * the dialog of before. The theme Fusion always has it (in its skin).
+	 * on in Simple and in the web app and the desktop app of Classic,
+	 * Sketch, Minimal and Atlas; embeds, Confluence and Jira keep the dialog
+	 * of before. The theme Fusion always has it (in its skin).
 	 */
 	Editor.isCropDialogEnabled = function()
 	{
@@ -1615,9 +1890,9 @@
 	 * Returns true if Revision History shows the layout of Fusion in the
 	 * Classic skin (RevisionDialog.createLayout in Dialogs.js): the feature
 	 * revisionDialog of Editor.featureDefaults (revisionDialog in the
-	 * configuration and the URL), on in Simple and off in Classic, Sketch,
-	 * Minimal and Atlas, which keep the dialog of before. The theme Fusion
-	 * always has it (in its skin).
+	 * configuration and the URL), on in Simple and, online and in the desktop
+	 * app, in Classic, Sketch, Minimal and Atlas (since 16 December 2026). The
+	 * theme Fusion always has it (in its skin).
 	 */
 	Editor.isRevisionDialogEnabled = function()
 	{
@@ -1627,8 +1902,9 @@
 	/**
 	 * Returns true if More Shapes shows the layout of Fusion in the Classic
 	 * skin (MoreShapesDialog.createLayout in Dialogs.js): the feature
-	 * moreShapesDialog of Editor.featureDefaults, on in Simple and off in
-	 * Classic, Sketch, Minimal and Atlas. The theme Fusion always has it.
+	 * moreShapesDialog of Editor.featureDefaults, on in Simple and, online and
+	 * in the desktop app, in Classic, Sketch, Minimal and Atlas (since 16
+	 * December 2026). The theme Fusion always has it.
 	 */
 	Editor.isMoreShapesDialogEnabled = function()
 	{
@@ -1638,8 +1914,9 @@
 	/**
 	 * Returns true if Create Shape and Edit Shape show the layout of Fusion in
 	 * the Classic skin (EditShapeDialog.createLayout in Dialogs.js): the
-	 * feature editShapeDialog of Editor.featureDefaults, on in Simple and off
-	 * in Classic, Sketch, Minimal and Atlas. The theme Fusion always has it.
+	 * feature editShapeDialog of Editor.featureDefaults, on in Simple and,
+	 * online and in the desktop app, in Classic, Sketch, Minimal and Atlas
+	 * (since 16 December 2026). The theme Fusion always has it.
 	 */
 	Editor.isEditShapeDialogEnabled = function()
 	{
@@ -1650,8 +1927,8 @@
 	 * Returns true if the background image dialog shows the layout of Fusion
 	 * in the Classic skin (BackgroundImageDialog.createLayout in Dialogs.js):
 	 * the feature backgroundDialog of Editor.featureDefaults, on in Simple and,
-	 * in the web app, in Classic, Sketch, Minimal and Atlas (since 22 November
-	 * 2026). The theme Fusion always has it.
+	 * in the web app and the desktop app, in Classic, Sketch, Minimal and Atlas
+	 * (since 22 November and 15 December 2026). The theme Fusion always has it.
 	 */
 	Editor.isBackgroundDialogEnabled = function()
 	{
@@ -2220,6 +2497,17 @@
 			return Editor.isFlowRingsAnimation(state);
 		}},
 		{name: 'flowAnimationLoop', dispName: 'Flow Loop', type: 'bool', defVal: true, isVisible: function(state)
+		{
+			return Editor.isFlowRingsAnimation(state);
+		}},
+		// The slot in the flow cycle of the page, 0 for none (Graph.getFlowSlotCycle)
+		{name: 'flowAnimationSlot', dispName: 'Flow Slot', type: 'int', min: 0,
+			max: Graph.maxFlowSlotCount, defVal: 0, isVisible: function(state)
+		{
+			return Editor.isFlowRingsAnimation(state);
+		}},
+		{name: 'flowAnimationSlotCount', dispName: 'Flow Slots', type: 'int', min: 0,
+			max: Graph.maxFlowSlotCount, defVal: 0, isVisible: function(state)
 		{
 			return Editor.isFlowRingsAnimation(state);
 		}},
@@ -4888,7 +5176,7 @@
 				if (Object.prototype.hasOwnProperty.call(Editor.featureDefaults, name) &&
 					row.config != null && config[row.config] != null)
 				{
-					Editor.featureConfig[row.config] = config[row.config] === true;
+					Editor.setFeatureConfig(row.config, config[row.config]);
 				}
 			}
 
@@ -4949,6 +5237,11 @@
 			if (config.showNoteIcons != null)
 			{
 				Editor.showNoteIcons = config.showNoteIcons;
+			}
+
+			if (config.showCommentIcons != null)
+			{
+				Editor.showCommentIcons = config.showCommentIcons;
 			}
 
 			if (config.tooltipFontSize != null)
@@ -5384,6 +5677,19 @@
 				else
 				{
 					EditorUi.debug('Configuration Error: Int > 0 expected for gridSteps');
+				}
+			}
+
+			// The look of the grid of Fusion (dots or lines, see getGridType)
+			if (config.gridType != null)
+			{
+				if (config.gridType === 'dots' || config.gridType === 'lines')
+				{
+					Editor.gridType = config.gridType;
+				}
+				else
+				{
+					EditorUi.debug('Configuration Error: dots or lines expected for gridType');
 				}
 			}
 
@@ -6182,12 +6488,34 @@
 	};
 			
 	/**
-	 * Strips leading and trailing quotes and spaces
+	 * Strips leading and trailing quotes and spaces. The ends are found with
+	 * loops: [\s"']+$ read a run of spaces inside the string again from each
+	 * of its positions, which is quadratic in the run (a font URL with 40,000
+	 * spaces from a cell style took 1.3 s in the SVG export with Embed Fonts
+	 * and as long in the size estimate of its dialog).
 	 */
     Editor.trimCssUrl = function(str)
     {
-    	return str.replace(new RegExp("^[\\s\"']+", "g"), "").replace(new RegExp("[\\s\"']+$", "g"), "");
-    }
+		var start = 0;
+		var end = str.length;
+
+		while (start < end && Editor.cssUrlTrimChar.test(str.charAt(start)))
+		{
+			start++;
+		}
+
+		while (end > start && Editor.cssUrlTrimChar.test(str.charAt(end - 1)))
+		{
+			end--;
+		}
+
+		return str.substring(start, end);
+    };
+
+	/**
+	 * The characters that trimCssUrl strips: white space and quotes.
+	 */
+	Editor.cssUrlTrimChar = /[\s"']/;
     
     /**
      * Prefix for URLs that reference Google fonts.
@@ -7794,6 +8122,31 @@
 		// with cssVars, into local symbols with the theming per use tag
 		var symbolCache = new Object();
 
+		// Returns the given SVG data URI with the scheme of the light or dark
+		// export or page of the given use tag written into it, as a symbol
+		// keeps the color-scheme of the image root (see
+		// writeSvgImageColorSchemes), once per image and scheme
+		// [jgraph/drawio#5869]
+		var schemeImages = {light: Object.create(null), dark: Object.create(null)};
+		var useSchemes = new Map();
+
+		var getSchemeImage = function(uri, use)
+		{
+			var scheme = (uri != null) ? Graph.getSvgNodeColorScheme(use, useSchemes) : null;
+
+			if (scheme != null)
+			{
+				if (schemeImages[scheme][uri] == null)
+				{
+					schemeImages[scheme][uri] = Graph.getSvgDataUriColorScheme(uri, scheme);
+				}
+
+				uri = schemeImages[scheme][uri];
+			}
+
+			return uri;
+		};
+
 		// Adds definitions to the defs of the root, which are not in a page
 		// that is hidden in an SVG of all pages (see Graph.createSvgWithViews)
 		var getDefs = function()
@@ -7846,8 +8199,8 @@
 
 								var inlineSymbol = function(uri)
 								{
-									var id = Graph.createSvgImageSymbol(
-										getDefs(), symbolCache, uri, true);
+									var id = Graph.createSvgImageSymbol(getDefs(),
+										symbolCache, getSchemeImage(uri, use), true);
 
 									if (id != null)
 									{
@@ -8246,11 +8599,33 @@
 			}));
 		});
 
+		// Embedded SVG files show the scheme of the export or the page that
+		// they are in (see getSvg and createSvgWithViews), which is written
+		// into them before images that are shared by pages move to the defs
+		// of the root (see dedupImageDefs) [jgraph/drawio#5869]
+		var writeColorSchemes = function()
+		{
+			pending.push(function()
+			{
+				try
+				{
+					Graph.writeSvgImageColorSchemes(svgRoot, null);
+				}
+				catch (e)
+				{
+					// Keeps the images as they are
+				}
+
+				next();
+			});
+		};
+
 		// Converts all known image tags in output
 		// LATER: Add support for images in CSS
 		convertImages('image', 'xlink:href');
 		convertImages('img', 'src');
 		convertUses();
+		writeColorSchemes();
 		dedupImageDefs();
 		next();
 	};
@@ -8654,7 +9029,8 @@
 	 * URL, nothing is cached for it and noProxy is called with the URL (the
 	 * size estimate of the export dialog, see EditorUi.exportSvg). then is
 	 * called once, after every font of the CSS was seen, also where a load
-	 * ends before it returns (an error of loadUrl).
+	 * ends before it returns (an error of loadUrl). A URL that
+	 * Graph.isValidFontUrl refuses is never loaded: the CSS keeps it.
 	 */
     Editor.prototype.embedCssFonts = function(fontCss, then, noProxy)
     {
@@ -8680,10 +9056,19 @@
                     var idx = parts[j].indexOf(')');
                     var key = Editor.trimCssUrl(parts[j].substring(0, idx));
                     var uri = this.cachedFonts[key];
-                    result.push('url("');
-                    // A font that was not loaded (noProxy) keeps its URL
-                    result.push((typeof uri === 'string') ? uri : key);
-                    result.push('"' + parts[j].substring(idx));
+
+                    // A font that was not loaded (an error, noProxy or a URL
+                    // that isValidFontUrl refuses) keeps its CSS as it was:
+                    // url("<key>") would end a string that the url( is in,
+                    // eg. a font name, and the rest of the key would be CSS
+                    if (typeof uri === 'string' && uri != key && idx >= 0)
+                    {
+                    	result.push('url("' + uri + '"' + parts[j].substring(idx));
+                    }
+                    else
+                    {
+                    	result.push('url(' + parts[j]);
+                    }
                 }
 				
                 then(result.join(''));
@@ -8708,6 +9093,17 @@
                 (mxUtils.bind(this, function(url)
                 {
                 	var cached = this.cachedFonts[url];
+
+                	// A URL that Graph.isValidFontUrl refuses is not loaded and
+                	// keeps its CSS as it was: the CSS is split at each url(,
+                	// so a url( in a font name (font-family) or in CSS that was
+                	// not checked is a URL here, and the desktop app would read
+                	// a local path from the disk (GHSA-fjgc-8xgj-rvh4). The URLs
+                	// of the configuration (fontCss) are allowed in this form.
+                	if (!Graph.isValidFontUrl(url))
+                	{
+                		return;
+                	}
 
                     if (cached == null && typeof noProxy === 'function' &&
                     	(this.isProxyFontUrl(url) || this.isProxyUrl(url)))
@@ -9656,6 +10052,8 @@
 			var imgExport = graph.createSvgImageExport();
 			imgExport.rasterScale = (width == null && scale != null &&
 				exportType == 'page') ? scale : 1;
+			// The image shows every dot of the flow cycle (see Graph.getSvg)
+			imgExport.staticFlowAnimation = true;
 
 			this.convertImages(graph.getSvg(null, null, border, noCrop, null, ignoreSelection,
 				null, imgExport, null, addShadow, null, theme, exportType, cells),
@@ -11257,6 +11655,15 @@
 				return input;
 			};
 			
+			// The name of an option of a list as the panel shows it: the options
+			// of a list of names (the products of a library, enumNames) are names
+			function getOptionName(prop, op)
+			{
+				var name = mxResources.get(op.dispName, null, op.dispName);
+
+				return (prop.enumNames) ? name : that.getPropertyName(name, prop);
+			};
+
 			function createPropertyRow(pName, pValue, prop, isOdd, flipBkg)
 			{
 				var pDiplayName = prop.dispName;
@@ -11276,7 +11683,7 @@
 				
 				var td = document.createElement('td');
 				td.className = 'gePropRowCell';
-				var label = mxResources.get(pDiplayName, null, pDiplayName);
+				var label = that.getPropertyName(mxResources.get(pDiplayName, null, pDiplayName), prop);
 				mxUtils.write(td, label);
 				td.setAttribute('title', label);
 
@@ -11330,7 +11737,7 @@
 						
 						if (op.val == pValue)
 						{
-							mxUtils.write(valueDiv, mxResources.get(op.dispName, null, op.dispName));
+							mxUtils.write(valueDiv, getOptionName(prop, op));
 							break;
 						}
 					}
@@ -11362,7 +11769,7 @@
 							var op = pEnumList[i];
 							var opElem = document.createElement('option');
 							opElem.value = mxUtils.htmlEntities(op.val);
-							mxUtils.write(opElem, mxResources.get(op.dispName, null, op.dispName));
+							mxUtils.write(opElem, getOptionName(prop, op));
 							select.appendChild(opElem);
 
 							if (op.val == null)
@@ -11407,7 +11814,7 @@
 
 								if (op.val == effectiveVal)
 								{
-									mxUtils.write(valueDiv, mxResources.get(op.dispName, null, op.dispName));
+									mxUtils.write(valueDiv, getOptionName(prop, op));
 									break;
 								}
 							}
@@ -12299,10 +12706,27 @@
 
 	/**
 	 * Font URLs that are allowed to point at the local filesystem. Populated
-	 * from the configuration (customFonts, defaultFonts, fontCss) by
-	 * Editor.addAllowedFontUrl. Null prototype as the keys are URLs.
+	 * from the configuration (customFonts, defaultFonts, fontCss) and from
+	 * Graph.fontMapping by Editor.addAllowedFontUrl. Null prototype as the
+	 * keys are URLs.
 	 */
 	Graph.allowedFontUrls = Object.create(null);
+
+	// The fonts of Graph.fontMapping are files of the app, and STYLE_PATH can
+	// be a path from the root (eg. /drawio/styles), so they are allowed in the
+	// form that embedCssFonts reads them
+	(function()
+	{
+		for (var key in Graph.fontMapping)
+		{
+			var parts = Graph.fontMapping[key].split('url(');
+
+			for (var i = 1; i < parts.length; i++)
+			{
+				Editor.addAllowedFontUrl(Editor.trimCssUrl(parts[i].substring(0, parts[i].indexOf(')'))));
+			}
+		}
+	})();
 
 	/**
 	 * Returns true if the given font URL may be loaded. Font URLs come from
@@ -12326,14 +12750,59 @@
 			return true;
 		}
 
+		// The SVG export with Embed Fonts reads the URL again from the CSS
+		// that it writes for it (embedExtFonts, then embedCssFonts): it splits
+		// the CSS at each url(, so a url( in the URL is one more URL that it
+		// loads, and it strips white space and quotes that the URL parser
+		// keeps (NBSP, U+FEFF, ' and "). So "'file:///etc/passwd" was a
+		// relative URL here and the export read /etc/passwd in the desktop
+		// app. The URL that the export loads must be allowed as well.
+		return url.toLowerCase().indexOf('url(') < 0 && Graph.isAllowedFontUrl(url) &&
+			Graph.isAllowedFontUrl(Graph.getExportedFontUrl(url));
+	};
+
+	/**
+	 * Returns the URL that the SVG export with Embed Fonts loads for the given
+	 * font URL: embedExtFonts writes it as url("...") with escapeCssString, and
+	 * embedCssFonts reads it up to the first ) with trimCssUrl.
+	 */
+	Graph.getExportedFontUrl = function(url)
+	{
+		var css = '"' + Graph.escapeCssString(url) + '"';
+		var end = css.indexOf(')');
+
+		return Editor.trimCssUrl((end >= 0) ? css.substring(0, end) : css);
+	};
+
+	/**
+	 * Returns true if the given URL is http(s), data: or relative as the URL
+	 * parser sees it (see isValidFontUrl).
+	 */
+	Graph.isAllowedFontUrl = function(url)
+	{
 		// The check must run on the string the URL parser will see, not the
 		// raw one: leading and trailing C0 controls and spaces are stripped
 		// and tab, LF and CR are removed anywhere in the URL, so " file:..."
 		// and "file<tab>:..." would otherwise read as relative URLs here and
 		// still be fetched as file: URLs. Spaces inside the URL are kept as
-		// they are legal in a relative path.
-		var test = url.replace(/^[\x00-\x20]+/, '').replace(
-			/[\x00-\x20]+$/, '').replace(/[\t\n\r]/g, '');
+		// they are legal in a relative path. The ends are found with loops:
+		// [\x00-\x20]+$ read such a run again from each of its positions,
+		// which is quadratic in the run (2 s to open a cell whose fontSource
+		// has 40,000 spaces inside).
+		var start = 0;
+		var end = url.length;
+
+		while (start < end && url.charCodeAt(start) <= 0x20)
+		{
+			start++;
+		}
+
+		while (end > start && url.charCodeAt(end - 1) <= 0x20)
+		{
+			end--;
+		}
+
+		var test = url.substring(start, end).replace(/[\t\n\r]/g, '');
 
 		// Anything with a scheme other than http(s) and data: is refused,
 		// which covers file: and Windows drive letters (C:\...), and so is
@@ -13501,10 +13970,13 @@
 
 			// Writes only known themes into the style as the theme can come from
 			// the embed protocol or the export request (auto for other values)
-			theme = (this.getAdaptiveColors() == 'none') ? 'light' :
-				((theme == 'light' || theme == 'dark') ? theme : 'light dark');
+			theme = this.getExportColorScheme(theme);
 			style += ' color-scheme: ' + theme + ';';
 			result.setAttribute('style', style);
+
+			// SVG images show the scheme of the export also where the browser
+			// does not pass it into them (WebKit) [jgraph/drawio#5869]
+			Graph.writeSvgImageColorSchemes(result, theme);
 		}
 		
 		var extFontCss = (incExtFonts) ? this.getExtFontCss() : '';
@@ -14689,6 +15161,23 @@
 				this.redrawTransientStyle(state);
 			}
 		}
+
+		this.updateTransientFlowSlots(key);
+	};
+
+	/**
+	 * Retimes the flow cycle after a transient change of the given key of
+	 * the flow animation, eg. a new duration, a slot or flowAnimation itself
+	 * (see Graph.updateFlowSlots), as the paints of the changed edges use
+	 * the cycle of before. Called by setCellStylesTransient and
+	 * toggleCellStylesTransient.
+	 */
+	Graph.prototype.updateTransientFlowSlots = function(key)
+	{
+		if (typeof key === 'string' && key.substring(0, 13) == 'flowAnimation')
+		{
+			this.updateFlowSlots();
+		}
 	};
 
 	/**
@@ -14825,6 +15314,8 @@
 				this.redrawTransientStyle(state);
 			}
 		}
+
+		this.updateTransientFlowSlots(key);
 	};
 
 	/**
@@ -17012,6 +17503,30 @@
 
 		optionsSection.appendChild(shadowsRow);
 
+		// Skip empty pages: leaves out the sheets with nothing on them, also
+		// all sheets of a page without shapes [jgraph/drawio#5881]. Only for
+		// printing (fn == null), the PDF of the export service has no such
+		// option, and off by default.
+		var skipEmptyInput = document.createElement('input');
+		skipEmptyInput.setAttribute('type', 'checkbox');
+		skipEmptyInput.setAttribute('id', 'gePrintDlgSkipEmpty');
+		skipEmptyInput.style.marginRight = '8px';
+		skipEmptyInput.checked = fn == null && editorUi.lastPrintSkipEmptyPages == true;
+
+		if (fn == null)
+		{
+			var skipEmptyRow = document.createElement('div');
+			skipEmptyRow.className = 'geDialogCheckRow';
+			skipEmptyRow.appendChild(skipEmptyInput);
+
+			var span = document.createElement('label');
+			span.setAttribute('for', 'gePrintDlgSkipEmpty');
+			mxUtils.write(span, mxResources.get('skipEmptyPages', null, 'Skip Empty Pages'));
+			skipEmptyRow.appendChild(span);
+
+			optionsSection.appendChild(skipEmptyRow);
+		}
+
 		// Transparent background
 		var transparentInput = document.createElement('input');
 		transparentInput.setAttribute('type', 'checkbox');
@@ -17120,6 +17635,14 @@
 			editorUi.lastPrintTransparent = transparentInput.checked;
 			editorUi.lastPrintInclude = includeInput.checked;
 			editorUi.lastPrintIcons = iconsInput.checked;
+
+			// Only where the dialog has the option, so that the PDF of the
+			// export service keeps the choice of Print
+			if (fn == null)
+			{
+				editorUi.lastPrintSkipEmptyPages = skipEmptyInput.checked;
+			}
+
 			editorUi.lastPrintSheetsAcross = sheetsAcrossInput.value;
 			editorUi.lastPrintSheetsDown = sheetsDownInput.value;
 
@@ -17148,6 +17671,7 @@
 			args.pageView = pageViewRadio.checked;
 			args.crop = cropRadio.checked;
 			args.fit = fitRadio.checked;
+			args.skipEmptyPages = fn == null && skipEmptyInput.checked;
 
 			return (fn != null) ? fn(!print, args) : editorUi.print(!print, args);
 		};

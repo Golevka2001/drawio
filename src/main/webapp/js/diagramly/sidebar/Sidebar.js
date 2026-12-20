@@ -504,6 +504,12 @@
 		var btn = document.createElement('button');
 		btn.setAttribute('type', 'button');
 		btn.className = skin.className;
+
+		// Its own tooltip, else it shows the hint of the shapes of the panel
+		// (Kym, 8 December 2026: "it should be Select more or different shape
+		// libraries")
+		btn.setAttribute('title', mxResources.get('librariesHint', null,
+			'Select more or different shape libraries'));
 		btn.appendChild(skin.createIcon(Editor.createGlyphImage(Editor.glyphs.library)));
 
 		var label = document.createElement('span');
@@ -581,13 +587,17 @@
 					}
 				});
 
-				// The label follows a change of the language, as More Shapes
-				var label = this.librariesButton.querySelector('.geLibrariesBtnLabel');
+				// The label and the tooltip follow a change of the language, as
+				// More Shapes
+				var btn = this.librariesButton;
+				var label = btn.querySelector('.geLibrariesBtnLabel');
 
 				ui.addListener('languageChanged', function()
 				{
 					label.textContent = '';
 					mxUtils.write(label, mxResources.get('libraries'));
+					btn.setAttribute('title', mxResources.get('librariesHint', null,
+						'Select more or different shape libraries'));
 				});
 
 				mxEvent.preventDefault(this.librariesButton);
@@ -2374,6 +2384,18 @@
 	};
 
 	/**
+	 * Returns the name of the given icon set for the chips of the search.
+	 * The icon service names its sets by title case of their file names (Ai
+	 * Machine Learning for ai-machine-learning), so the name gets the
+	 * capitals of its acronyms and the lower case of its minor words
+	 * (Editor.fixTitleCase).
+	 */
+	Sidebar.prototype.getIconSetName = function(set)
+	{
+		return Editor.fixTitleCase((set.name != null) ? String(set.name) : '', true);
+	};
+
+	/**
 	 * Renders the chip row above the search results: matching built-in
 	 * libraries first (shown in the sidebar on click), then the matching
 	 * icon sets (installed as custom libraries via the existing plumbing,
@@ -2438,9 +2460,9 @@
 		{
 			(mxUtils.bind(this, function(set)
 			{
-				var chip = this.createSearchResultChip(set.name + ' (' + set.iconCount + ')',
-					mxResources.get('addToLibrary') + ': ' +
-					set.name + ' (' + set.iconCount + ')');
+				var label = this.getIconSetName(set) + ' (' + set.iconCount + ')';
+				var chip = this.createSearchResultChip(label,
+					mxResources.get('addToLibrary') + ': ' + label);
 
 				mxEvent.addListener(chip, 'click', mxUtils.bind(this, function(evt)
 				{

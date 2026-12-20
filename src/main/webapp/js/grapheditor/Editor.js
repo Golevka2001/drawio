@@ -522,13 +522,14 @@ Editor.getShapeInlineToolbarConfig = function()
  * inlineToolbar (1 or 0,
  * which switches the toolbar of shapes too), else enableInlineToolbar of the
  * configuration (getInlineToolbarConfig, the toggle Inline Toolbar of the
- * Configuration dialog) if it sets it, else the default of the theme (the
- * feature inlineToolbars of Editor.featureDefaults: on in every theme).
+ * Configuration dialog) if it sets it and the URL parameter is not auto,
+ * else the default of the theme (the feature inlineToolbars of
+ * Editor.featureDefaults: on in every theme).
  */
 Editor.isInlineToolbarEnabled = function()
 {
 	var param = urlParams['inlineToolbar'];
-	var config = Editor.getInlineToolbarConfig();
+	var config = (param != 'auto') ? Editor.getInlineToolbarConfig() : null;
 
 	return (param == '1' || param == '0') ? param == '1' :
 		((config != null) ? config : Editor.isFeatureEnabled('inlineToolbars'));
@@ -542,14 +543,15 @@ Editor.isInlineToolbarEnabled = function()
  * enableShapeInlineToolbar: true is off, as in release 32.7.5), else
  * enableShapeInlineToolbar of the configuration (getShapeInlineToolbarConfig,
  * the toggle Inline Toolbar for Shapes of the Configuration dialog) if it
- * sets it, else the default of the theme (the feature shapeInlineToolbars of
+ * sets it and the URL parameter is not auto, else the default of the theme
+ * (the feature shapeInlineToolbars of
  * Editor.featureDefaults: off in Classic, Sketch and Atlas, on in Simple,
  * Minimal and Fusion).
  */
 Editor.isShapeInlineToolbarEnabled = function()
 {
 	var param = urlParams['inlineToolbar'];
-	var config = Editor.getShapeInlineToolbarConfig();
+	var config = (param != 'auto') ? Editor.getShapeInlineToolbarConfig() : null;
 
 	return (param == '1' || param == '0') ? param == '1' :
 		(Editor.isInlineToolbarEnabled() && ((config != null) ? config :
@@ -560,9 +562,11 @@ Editor.isShapeInlineToolbarEnabled = function()
  * The switches of features and their defaults by theme and platform, one row
  * per feature (see Editor.isFeatureEnabled). A row has:
  * - url: the URL parameter, where 1 turns the feature on and 0 off in every
- *   theme (other values are ignored).
+ *   theme, and auto keeps the default of the theme also where the
+ *   configuration sets the key (other values are ignored).
  * - config: the key of the configuration, where true turns the feature on
- *   and false off in every theme (Editor.featureConfig).
+ *   and false off in every theme, and auto is the same as no key
+ *   (Editor.featureConfig, Editor.setFeatureConfig).
  * - the default of each theme (the values of Editor.getFeatureTheme), which
  *   is true, false or an object with the default of each platform (the values
  *   of Editor.getFeaturePlatform: online, desktop, atlassian, embed). A theme
@@ -603,6 +607,25 @@ Editor.featureDefaults = {
  * of the rows in Editor.featureDefaults) that a configuration has set.
  */
 Editor.featureConfig = {};
+
+/**
+ * Sets the given key of the configuration of a feature (the config of a row
+ * in Editor.featureDefaults) to the given value of a configuration: true is
+ * on and any other value off, while null and auto remove the key, so that
+ * the default of the theme applies (a switch with three states, such as
+ * fusionPhoneLayout of the application, where the default is automatic).
+ */
+Editor.setFeatureConfig = function(key, value)
+{
+	if (value == null || value === 'auto')
+	{
+		delete Editor.featureConfig[key];
+	}
+	else
+	{
+		Editor.featureConfig[key] = value === true;
+	}
+};
 
 /**
  * Returns true in the public build (jgraph/drawio and what is built from it,
@@ -681,8 +704,8 @@ Editor.getFeatureDefault = function(row, theme, platform)
 
 /**
  * Returns true if the given feature of Editor.featureDefaults is on: the URL
- * parameter of the feature, else its key in the configuration, else the
- * default of the given theme (default is the current theme) on the given
+ * parameter of the feature, else its key in the configuration (not with the
+ * URL parameter auto), else the default of the given theme (default is the current theme) on the given
  * platform (default is the platform of this session). Unknown features are
  * off, and so are the features that the build leaves out (the public build,
  * see Editor.isPublicBuild and publicBuild in Editor.featureDefaults); a
@@ -713,7 +736,8 @@ Editor.isFeatureEnabled = function(name, theme, platform)
 			{
 				result = param == '1';
 			}
-			else if (row.config != null && Editor.featureConfig[row.config] != null)
+			else if (param != 'auto' && row.config != null &&
+				Editor.featureConfig[row.config] != null)
 			{
 				result = Editor.featureConfig[row.config] === true;
 			}
@@ -1312,6 +1336,82 @@ Editor.getLabelForStylename = function(name)
 	}
 	
 	return name;
+};
+
+/**
+ * Words with capitals of their own, by their lower case: the acronyms and
+ * names that a title made from an ID or a file name in title case or in
+ * sentence case writes wrongly (Ai for ai-machine-learning, Uml for
+ * umlActor). Words that are also common English words (it, us, ar, am,
+ * ram, san) are not in the list.
+ */
+Editor.fixedCaseWords = {'2d': '2D', '3d': '3D', '4g': '4G', '5g': '5G',
+	'ai': 'AI', 'api': 'API', 'apis': 'APIs', 'archimate': 'ArchiMate',
+	'aws': 'AWS', 'bpmn': 'BPMN', 'c4': 'C4', 'cad': 'CAD', 'cd': 'CD',
+	'cdn': 'CDN', 'ci': 'CI', 'cli': 'CLI', 'cpu': 'CPU', 'crm': 'CRM',
+	'css': 'CSS', 'db': 'DB', 'ddos': 'DDoS', 'devops': 'DevOps', 'dfd': 'DFD',
+	'dns': 'DNS', 'er': 'ER', 'erd': 'ERD', 'erp': 'ERP', 'ftp': 'FTP',
+	'gcp': 'GCP', 'github': 'GitHub', 'gitlab': 'GitLab', 'gps': 'GPS',
+	'gpu': 'GPU', 'hr': 'HR', 'html': 'HTML', 'http': 'HTTP', 'https': 'HTTPS',
+	'iaas': 'IaaS', 'iam': 'IAM', 'ibm': 'IBM', 'id': 'ID', 'iot': 'IoT',
+	'ip': 'IP', 'json': 'JSON', 'k8s': 'K8s', 'kpi': 'KPI', 'lan': 'LAN',
+	'mfa': 'MFA', 'ml': 'ML', 'nfc': 'NFC', 'nosql': 'NoSQL', 'oci': 'OCI',
+	'os': 'OS', 'paas': 'PaaS', 'pc': 'PC', 'pdf': 'PDF', 'qr': 'QR',
+	'rss': 'RSS', 'saas': 'SaaS', 'sap': 'SAP', 'sdk': 'SDK', 'seo': 'SEO',
+	'siem': 'SIEM', 'sql': 'SQL', 'ssd': 'SSD', 'ssh': 'SSH', 'sso': 'SSO',
+	'ssl': 'SSL', 'svg': 'SVG', 'sysml': 'SysML', 'tcp': 'TCP', 'tls': 'TLS',
+	'tv': 'TV', 'udp': 'UDP', 'ui': 'UI', 'uml': 'UML', 'url': 'URL',
+	'usb': 'USB', 'ux': 'UX', 'vm': 'VM', 'vms': 'VMs', 'vpc': 'VPC',
+	'vpn': 'VPN', 'vr': 'VR', 'waf': 'WAF', 'wan': 'WAN', 'xml': 'XML',
+	'yaml': 'YAML'};
+
+/**
+ * Words that title case writes in lower case inside a title: articles,
+ * conjunctions and short prepositions.
+ */
+Editor.titleCaseMinorWords = ['a', 'an', 'and', 'as', 'at', 'but', 'by',
+	'for', 'from', 'in', 'into', 'nor', 'of', 'on', 'or', 'per', 'the', 'to',
+	'via', 'vs', 'with'];
+
+/**
+ * Returns the given title, made from an ID or a file name in title case or
+ * in sentence case, with the capitals of the words in fixedCaseWords (AI
+ * Machine Learning for Ai Machine Learning, UML actor for Uml actor). Only
+ * words in lower case or with one capital at the start change, so a word
+ * with capitals of its own, such as IOS or GitLab, stays as it is. With
+ * titleCase, the words of titleCaseMinorWords between two other words are
+ * written in lower case, too (Threats and Services for Threats And
+ * Services). Titles that people wrote must not go through this function.
+ */
+Editor.fixTitleCase = function(title, titleCase)
+{
+	if (title == null)
+	{
+		return title;
+	}
+
+	var words = Editor.fixedCaseWords;
+	var minor = Editor.titleCaseMinorWords;
+
+	return String(title).replace(/[A-Za-z0-9]+/g, function(word, offset, str)
+	{
+		if (/^[A-Z]?[a-z0-9]+$/.test(word))
+		{
+			var lc = word.toLowerCase();
+
+			if (Object.prototype.hasOwnProperty.call(words, lc))
+			{
+				return words[lc];
+			}
+			else if (titleCase && offset > 0 && str.charAt(offset - 1) == ' ' &&
+				str.charAt(offset + word.length) == ' ' && mxUtils.indexOf(minor, lc) >= 0)
+			{
+				return lc;
+			}
+		}
+
+		return word;
+	});
 };
 
 /**
@@ -6081,7 +6181,7 @@ var WrapperWindow = function(editorUi, title, x, y, w, h, fn, div)
 
 				// Uses the exact size of the tile as Firefox rounds the
 				// size of SVG images and the error adds up with each tile
-				var tile = this.gridSteps * this.getGridLineDistance(factor);
+				var tile = this.getGridTileSize(factor);
 				size = tile + 'px ' + tile + 'px';
 			}
 			else
@@ -6224,6 +6324,15 @@ var WrapperWindow = function(editorUi, title, x, y, w, h, fn, div)
 		return (this.isAdaptiveGrid()) ? this.gridSteps * this.getGridLineDistance(factor) :
 			this.graph.gridSize * this.scale * this.gridSteps *
 			((factor != null) ? factor : 1);
+	};
+
+	// Returns the size of the tile of the background grid in pixels at the
+	// scale of the view times the given factor (validateBackgroundStyles):
+	// the grid steps times the distance of the lines. The theme Fusion draws
+	// tiles of its own for its dot grid (SimpleModern.js).
+	mxGraphView.prototype.getGridTileSize = function(factor)
+	{
+		return this.gridSteps * this.getGridLineDistance(factor);
 	};
 
 	// Returns the distance between the minor lines of the background grid. The
